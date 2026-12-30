@@ -5,7 +5,7 @@
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 OUT="${1:-$ROOT/vendor/build/dyn_test.macho}"
-SRC="${XNU_GUEST_BLD:-/tmp/xnu-build}"
+SRC="${XNU_GUEST_BLD:-$ROOT/vendor/build/guest}"
 ZIG="${ZIG_EXE:-zig}"
 mkdir -p "$SRC" "$(dirname "$OUT")"
 "$ZIG" cc -target aarch64-macos -O2 -ffreestanding -fno-builtin -fno-common \

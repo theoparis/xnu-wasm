@@ -18,7 +18,7 @@
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
-SRC="${XNU_GUEST_BLD:-/tmp/xnu-build}"
+SRC="${XNU_GUEST_BLD:-$ROOT/vendor/build/guest}"
 OUT="${XNU_GUEST_OUT:-$ROOT/vendor/build}"
 JOBS="${JOBS:-$(nproc)}"
 

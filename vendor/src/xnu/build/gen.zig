@@ -5,7 +5,6 @@
 //! migcom), and DriverKit IIG output.
 
 const std = @import("std");
-const zstd = @import("zstd");
 const config = @import("config.zig");
 const iig = @import("iig.zig");
 
@@ -884,12 +883,9 @@ fn measureDirSize(io: Io, root: []const u8, rel: []const u8) !u64 {
 const Packer = struct {
     io: Io,
     root: []const u8,
-    cstream: zstd.StreamingCompressor,
     out_w: *std.Io.Writer,
-    out_buf: []u8,
     read_buf: []u8,
     raw_bytes: u64 = 0,
-    zst_bytes: u64 = 0,
     ino: u32 = 1,
     epoch: ?i64 = null,
 
@@ -901,14 +897,7 @@ const Packer = struct {
 
     fn writeBytes(self: *Packer, bytes: []const u8) !void {
         self.raw_bytes += bytes.len;
-        var off: usize = 0;
-        while (off < bytes.len) {
-            const n = @min(256 * 1024, bytes.len - off);
-            const res = try self.cstream.compressStream(self.out_buf, bytes[off..][0..n], .cont);
-            try self.out_w.writeAll(self.out_buf[0..res.outProduced]);
-            self.zst_bytes += res.outProduced;
-            off += res.inConsumed;
-        }
+        try self.out_w.writeAll(bytes);
     }
 
     fn writePad4(self: *Packer, unpadded_len: usize) !void {
@@ -952,12 +941,6 @@ const Packer = struct {
     }
 
     fn finish(self: *Packer) !void {
-        while (true) {
-            const res = try self.cstream.compressStream(self.out_buf, "", .end);
-            try self.out_w.writeAll(self.out_buf[0..res.outProduced]);
-            self.zst_bytes += res.outProduced;
-            if (res.remaining == 0) break;
-        }
         try self.out_w.flush();
     }
 
@@ -1032,14 +1015,16 @@ fn machoInstallName(data: []const u8) ?[]const u8 {
 }
 
 fn runInitrd(alloc: Allocator, io: Io, environ: *const std.process.Environ.Map, args: []const []const u8) !void {
-    var stage: []const u8 = "/tmp/xnu-rootfs";
+    var stage: []const u8 = "vendor/build/rootfs-stage";
     var out: []const u8 = "vendor/build/rootfs.cpio.zst";
     var init_path: []const u8 = "vendor/build/init.macho";
     var zsh_path: []const u8 = environ.get("XNU_ZSH_BIN") orelse "vendor/build/zsh.macho";
     var dyn_path: []const u8 = "vendor/build/dyn_test.macho";
     var test_launchd: []const u8 = environ.get("XNU_TEST_LAUNCHD") orelse "";
     var dsc_dir: []const u8 = environ.get("XNU_DSC_DIR") orelse "";
+    var cache_path: []const u8 = environ.get("XNU_DSC_CACHE") orelse "";
     var dyld_path: []const u8 = environ.get("XNU_DYLD_BIN") orelse "";
+    var zstd_level: i32 = if (environ.get("XNU_ZSTD_LEVEL")) |s| std.fmt.parseInt(i32, s, 10) catch 19 else 19;
     var i: usize = 0;
     while (i < args.len) : (i += 1) {
         const a = args[i];
@@ -1052,7 +1037,7 @@ fn runInitrd(alloc: Allocator, io: Io, environ: *const std.process.Environ.Map, 
                 val = args[i];
             }
             const v = val orelse return error.MissingValue;
-            if (std.mem.eql(u8, key, "--stage")) stage = v else if (std.mem.eql(u8, key, "--out")) out = v else if (std.mem.eql(u8, key, "--init")) init_path = v else if (std.mem.eql(u8, key, "--zsh")) zsh_path = v else if (std.mem.eql(u8, key, "--dyn-test")) dyn_path = v else if (std.mem.eql(u8, key, "--test-launchd")) test_launchd = v else if (std.mem.eql(u8, key, "--dsc-dir")) dsc_dir = v else if (std.mem.eql(u8, key, "--dyld")) dyld_path = v else return error.UnknownArg;
+            if (std.mem.eql(u8, key, "--stage")) stage = v else if (std.mem.eql(u8, key, "--out")) out = v else if (std.mem.eql(u8, key, "--init")) init_path = v else if (std.mem.eql(u8, key, "--zsh")) zsh_path = v else if (std.mem.eql(u8, key, "--dyn-test")) dyn_path = v else if (std.mem.eql(u8, key, "--test-launchd")) test_launchd = v else if (std.mem.eql(u8, key, "--dsc-dir")) dsc_dir = v else if (std.mem.eql(u8, key, "--dsc-cache")) cache_path = v else if (std.mem.eql(u8, key, "--dyld")) dyld_path = v else if (std.mem.eql(u8, key, "--zstd-level")) zstd_level = try std.fmt.parseInt(i32, v, 10) else return error.UnknownArg;
         } else return error.UnknownArg;
     }
     const stage_abs = try absPath(alloc, io, stage);
@@ -1081,7 +1066,7 @@ fn runInitrd(alloc: Allocator, io: Io, environ: *const std.process.Environ.Map, 
     if (std.mem.eql(u8, test_launchd, "dyn_test")) {
         try copyFileMode(alloc, io, dyn_path, launchd, 0o755);
     }
-    if (dsc_dir.len > 0) {
+    if (dsc_dir.len > 0 and cache_path.len == 0) {
         for (try listDir(alloc, io, dsc_dir)) |e| {
             if (!e.is_file or !std.mem.endsWith(u8, e.name, ".dylib")) continue;
             const src = try std.fs.path.join(alloc, &.{ dsc_dir, e.name });
@@ -1116,7 +1101,6 @@ fn runInitrd(alloc: Allocator, io: Io, environ: *const std.process.Environ.Map, 
         const dyld_dst = try std.fs.path.join(alloc, &.{ stage_abs, "usr", "lib", "dyld" });
         try copyFileMode(alloc, io, dyld_path, dyld_dst, 0o755);
     }
-    const cache_path: []const u8 = environ.get("XNU_DSC_CACHE") orelse "";
     if (cache_path.len > 0) {
         const cache_dst = try std.fs.path.join(alloc, &.{ stage_abs, "System", "Library", "Caches", "com.apple.dyld", "dyld_shared_cache_arm64e" });
         if (std.fs.path.dirname(cache_dst)) |d| try Dir.cwd().createDirPath(io, d);
@@ -1145,30 +1129,35 @@ fn runInitrd(alloc: Allocator, io: Io, environ: *const std.process.Environ.Map, 
     for (devs) |d| pledged_size += cpioEntrySize(d.name.len, 0);
     pledged_size += cpioEntrySize("TRAILER!!!".len, 0);
 
-    const comp_alloc = std.heap.smp_allocator;
-    var cstream = try zstd.StreamingCompressor.init(comp_alloc, 19);
-    cstream.setPledgedSrcSize(pledged_size);
     if (std.fs.path.dirname(out_abs)) |d| {
         if (d.len > 0) try Dir.cwd().createDirPath(io, d);
     }
-    const out_file = try Dir.cwd().createFile(io, out_abs, .{});
-    defer out_file.close(io);
-    var wbuf: [65536]u8 = undefined;
-    var out_fw = out_file.writer(io, &wbuf);
-    const out_buf = try comp_alloc.alloc(u8, 1 << 20);
-    defer comp_alloc.free(out_buf);
-    const read_buf = try comp_alloc.alloc(u8, 256 * 1024);
-    defer comp_alloc.free(read_buf);
+    const level_arg = try std.fmt.allocPrint(alloc, "-{d}", .{zstd_level});
+    const size_arg = try std.fmt.allocPrint(alloc, "--stream-size={d}", .{pledged_size});
+    var zstd_argv: std.ArrayList([]const u8) = .empty;
+    defer zstd_argv.deinit(alloc);
+    try zstd_argv.append(alloc, "zstd");
+    if (zstd_level >= 20) try zstd_argv.append(alloc, "--ultra");
+    try zstd_argv.appendSlice(alloc, &.{ level_arg, "--threads=0", size_arg, "-f", "-q", "-o", out_abs });
+    var child = try std.process.spawn(io, .{
+        .argv = zstd_argv.items,
+        .stdin = .pipe,
+        .stdout = .inherit,
+        .stderr = .inherit,
+    });
+    defer child.kill(io);
+    const stdin_file = child.stdin.?;
+    var wbuf: [256 * 1024]u8 = undefined;
+    var out_fw = stdin_file.writerStreaming(io, &wbuf);
+    const read_buf = try alloc.alloc(u8, 256 * 1024);
+    defer alloc.free(read_buf);
 
     var packer = Packer{
         .io = io,
         .root = stage_abs,
-        .cstream = cstream,
         .out_w = &out_fw.interface,
-        .out_buf = out_buf,
         .read_buf = read_buf,
     };
-    defer packer.cstream.deinit();
     if (environ.get("SOURCE_DATE_EPOCH")) |s| {
         packer.epoch = std.fmt.parseInt(i64, s, 10) catch null;
     }
@@ -1179,7 +1168,13 @@ fn runInitrd(alloc: Allocator, io: Io, environ: *const std.process.Environ.Map, 
     }
     try packer.put("TRAILER!!!", 0, "", 0, 0, 0, 1);
     try packer.finish();
-    std.debug.print("{s}: {d} entries, {d} KiB cpio, {d} KiB zstd\n", .{ out, packer.ino - 1, packer.raw_bytes >> 10, packer.zst_bytes >> 10 });
+    stdin_file.close(io);
+    child.stdin = null;
+    const term = try child.wait(io);
+    if (!term.eql(.success)) return error.ZstdFailed;
+
+    const st = try Dir.cwd().statFile(io, out_abs, .{});
+    std.debug.print("{s}: {d} entries, {d} KiB cpio, {d} KiB zstd (level {d})\n", .{ out, packer.ino - 1, packer.raw_bytes >> 10, st.size >> 10, zstd_level });
 }
 
 pub fn main(init: std.process.Init) !u8 {

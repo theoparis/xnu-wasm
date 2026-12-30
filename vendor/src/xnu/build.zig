@@ -258,7 +258,6 @@ fn addGenTool(b: *std.Build, p: Paths) *Compile {
         .target = b.graph.host,
         .optimize = .ReleaseFast,
     });
-    mod.addImport("zstd", b.dependency("zstd", .{ .optimize = .ReleaseFast }).module("zstd"));
     return b.addExecutable(.{
         .name = "xnu-gen",
         .root_module = mod,

@@ -6,10 +6,10 @@
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 OUT="$ROOT/vendor/build"
-SRC="${XNU_GUEST_BLD:-/tmp/xnu-build}"
+SRC="${XNU_GUEST_BLD:-$ROOT/vendor/build/guest}"
 ZIG="${ZIG_EXE:-zig}"
 TARGET="aarch64-macos"
-mkdir -p "$OUT"
+mkdir -p "$OUT" "$SRC"
 "$ZIG" cc -target "$TARGET" -O2 -ffreestanding -fno-builtin -fno-common \
     -Wno-implicit-function-declaration -Wno-unused-value -Wno-empty-body \
     -c "$ROOT/host/guest/libsystem.c" -o "$SRC/libsystem.o"

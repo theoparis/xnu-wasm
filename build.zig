@@ -3,6 +3,11 @@
 const std = @import("std");
 const xnu = @import("vendor/src/xnu/build.zig");
 
+fn pathExists(b: *std.Build, path: []const u8) bool {
+    std.Io.Dir.cwd().access(b.graph.io, path, .{}) catch return false;
+    return true;
+}
+
 pub fn build(b: *std.Build) void {
     const optimize = b.option(std.lang.Optimize, "optimize", "Optimization mode") orelse .fast;
     const native = b.standardTargetOptions(.{});
@@ -61,18 +66,6 @@ pub fn build(b: *std.Build) void {
     const xnu_c32_step = b.step("xnu-c32", "Build the wasm32 curated XNU C object");
     xnu_c32_step.dependOn(&b.addInstallFile(curated.obj32, "lib/xnu-c32.o").step);
 
-    // ---- guest initrd (zstd-compressed newc cpio packed by the native build tool) --
-    const initrd_stage = b.graph.environ_map.get("XNU_ROOTFS_STAGE") orelse "/tmp/xnu-rootfs";
-    const initrd_out = b.option([]const u8, "initrd-out", "Path for the generated zstd-compressed initrd cpio") orelse "vendor/build/rootfs.cpio.zst";
-    const initrd_run = b.addRunArtifact(xnu_full.tool_exe);
-    initrd_run.addArgs(&.{ "initrd", "--stage", initrd_stage, "--out", initrd_out });
-    initrd_run.addArgs(&.{
-        "--test-launchd", b.graph.environ_map.get("XNU_TEST_LAUNCHD") orelse "",
-        "--dsc-dir",      b.graph.environ_map.get("XNU_DSC_DIR") orelse "",
-        "--dyld",         b.graph.environ_map.get("XNU_DYLD_BIN") orelse "",
-    });
-    b.step("initrd", "Pack the guest root filesystem into a zstd-compressed newc cpio initrd").dependOn(&initrd_run.step);
-
     // ---- monolithic dyld_shared_cache builder (native host tool) ----
     const dsc_tool = b.addExecutable(.{
         .name = "xnu-dsc",
@@ -83,11 +76,69 @@ pub fn build(b: *std.Build) void {
         }),
     });
     const dsc_run = b.addRunArtifact(dsc_tool);
-    const dsc_in = b.option([]const u8, "dsc-in", "Directory with minimal-export .dylib files and page blobs") orelse "";
-    if (dsc_in.len > 0) dsc_run.addArgs(&.{ "--in", dsc_in });
-    const dsc_out = b.option([]const u8, "dsc-out", "Output path for dyld_shared_cache_arm64e") orelse "";
-    if (dsc_out.len > 0) dsc_run.addArgs(&.{ "--out", dsc_out });
-    b.step("dsc", "Build a monolithic dyld shared cache from minimal-export dylibs").dependOn(&dsc_run.step);
+    const dsc_in = b.option([]const u8, "dsc-in", "Directory with minimal-export .dylib files and page blobs") orelse "vendor/build/dsc";
+    const dsc_out = b.option([]const u8, "dsc-out", "Output path for dyld_shared_cache_arm64e") orelse b.fmt("{s}/dyld_shared_cache_arm64e", .{dsc_in});
+    dsc_run.addArgs(&.{ "--in", dsc_in, "--out", dsc_out });
+    const dsc_step = b.step("dsc", "Build a monolithic dyld shared cache from minimal-export dylibs");
+    dsc_step.dependOn(&dsc_run.step);
+
+    // ---- guest initrd (zstd-compressed newc cpio packed by the native build tool) --
+    const initrd_stage = b.option([]const u8, "initrd-stage", "Staging directory for initrd packing") orelse
+        b.graph.environ_map.get("XNU_ROOTFS_STAGE") orelse "vendor/build/rootfs-stage";
+    const initrd_out = b.option([]const u8, "initrd-out", "Path for the generated zstd-compressed initrd cpio") orelse "vendor/build/rootfs.cpio.zst";
+    const dsc_cache_default = "vendor/build/dsc/dyld_shared_cache_arm64e";
+    const dyld_default = "vendor/build/dyld";
+    const zsh_dyn_default = "vendor/build/zsh-dyn.macho";
+    const has_dyld_inputs = pathExists(b, "vendor/build/dsc/libSystem.B.dylib") and pathExists(b, dyld_default) and pathExists(b, zsh_dyn_default);
+    const has_dyld_artifacts = (pathExists(b, dsc_cache_default) or has_dyld_inputs) and pathExists(b, dyld_default) and pathExists(b, zsh_dyn_default);
+    const use_dyld = b.option(bool, "dyld", "Pack the real dyld + dyld_shared_cache + dynamic zsh rootfs (auto-detected when omitted)") orelse has_dyld_artifacts;
+    const zstd_level = b.option([]const u8, "zstd-level", "Zstd compression level for initrd (default: 19)");
+    const dsc_cache_opt = b.option([]const u8, "dsc-cache", "Path to dyld_shared_cache_arm64e");
+    const dsc_dir_opt = b.option([]const u8, "dsc-dir", "Directory of loose dylibs (used when no dsc-cache is set)");
+    const dyld_bin_opt = b.option([]const u8, "dyld-bin", "Path to /usr/lib/dyld binary");
+    const zsh_bin_opt = b.option([]const u8, "zsh-bin", "Path to /bin/zsh binary");
+    const test_launchd_opt = b.option([]const u8, "test-launchd", "Override /sbin/launchd (e.g. dyn_test)");
+
+    const dsc_cache = dsc_cache_opt orelse b.graph.environ_map.get("XNU_DSC_CACHE") orelse (if (use_dyld) dsc_cache_default else "");
+    const dsc_dir = dsc_dir_opt orelse b.graph.environ_map.get("XNU_DSC_DIR") orelse "";
+    const dyld_bin = dyld_bin_opt orelse b.graph.environ_map.get("XNU_DYLD_BIN") orelse (if (use_dyld) dyld_default else "");
+    const zsh_bin = zsh_bin_opt orelse b.graph.environ_map.get("XNU_ZSH_BIN") orelse (if (use_dyld) zsh_dyn_default else "vendor/build/zsh.macho");
+    const test_launchd = test_launchd_opt orelse b.graph.environ_map.get("XNU_TEST_LAUNCHD") orelse "";
+
+    const initrd_run = b.addRunArtifact(xnu_full.tool_exe);
+    initrd_run.addArgs(&.{
+        "initrd",
+        "--stage",
+        initrd_stage,
+        "--out",
+        initrd_out,
+        "--zsh",
+        zsh_bin,
+        "--test-launchd",
+        test_launchd,
+        "--dsc-dir",
+        dsc_dir,
+        "--dsc-cache",
+        dsc_cache,
+        "--dyld",
+        dyld_bin,
+    });
+    if (zstd_level) |lvl| initrd_run.addArgs(&.{ "--zstd-level", lvl });
+    if (use_dyld and std.mem.eql(u8, dsc_cache, dsc_cache_default) and !pathExists(b, dsc_cache_default) and has_dyld_inputs) {
+        initrd_run.step.dependOn(&dsc_run.step);
+    }
+    const initrd_step = b.step("initrd", "Pack the guest root filesystem into a zstd-compressed newc cpio initrd");
+    initrd_step.dependOn(&initrd_run.step);
+
+    // ---- web demo server & CLI boot ----------------------------------------------
+    const bun_exe = b.graph.environ_map.get("BUN") orelse "bun";
+    const web_run = b.addSystemCommand(&.{ bun_exe, "host/web/serve.mjs" });
+    web_run.setEnvironmentVariable("BUN_JSC_useWasmMemory64", "1");
+    b.step("web", "Serve the browser demo (host/web/serve.mjs)").dependOn(&web_run.step);
+
+    const boot_run = b.addSystemCommand(&.{ bun_exe, "tools/boot.mjs" });
+    boot_run.setEnvironmentVariable("BUN_JSC_useWasmMemory64", "1");
+    b.step("boot", "Boot xnu.wasm with vendor/build/rootfs.cpio.zst under Bun").dependOn(&boot_run.step);
 
     // ---- native unit tests for the interpreter ----------------------------------
     const unit = b.addTest(.{

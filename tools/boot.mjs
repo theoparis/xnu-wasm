@@ -1,15 +1,19 @@
 import fs from "node:fs";
-import { Machine } from "/home/alarm/src/xnu-wasm/host/xnu_core.mjs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import { Machine } from "../host/xnu_core.mjs";
+
+const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const kernel = fs.readFileSync(
-  process.env.KERNEL || "/home/alarm/src/xnu-wasm/zig-out/bin/xnu.wasm",
+  process.env.KERNEL || path.join(root, "zig-out/bin/xnu.wasm"),
 );
 const initrdPath =
-  process.env.INITRD || "/home/alarm/src/xnu-wasm/vendor/build/rootfs.cpio.zst";
+  process.env.INITRD || path.join(root, "vendor/build/rootfs.cpio.zst");
 const initrd = new Uint8Array(fs.readFileSync(initrdPath));
 const m = new Machine({
   kernel,
   initrd,
-  memMB: Number(process.env.MEM_MB || 256),
+  memMB: Number(process.env.MEM_MB || 1024),
   bootargs: process.env.BOOTARGS || "",
   write: (fd, b) => fs.writeSync(1, b),
   exit: (c) => {

@@ -62,6 +62,19 @@ function streamFromIpsw(guestPath, local) {
   return fs.existsSync(local);
 }
 
+const kernelFile = path.resolve(
+  root,
+  process.env.KERNEL || "zig-out/bin/xnu.wasm",
+);
+const initrdFile = path.resolve(
+  root,
+  process.env.INITRD || "vendor/build/rootfs.cpio.zst",
+);
+const guestMachoFile = path.resolve(
+  root,
+  process.env.GUEST_MACHO || "vendor/build/zsh.macho",
+);
+
 const mime = {
   ".html": "text/html; charset=utf-8",
   ".js": "text/javascript; charset=utf-8",
@@ -87,10 +100,20 @@ Bun.serve({
       return new Response(Bun.file(local));
     }
     if (url.pathname === "/xnu.wasm") {
-      return new Response(
-        Bun.file(path.join(root, process.env.KERNEL || "zig-out/bin/xnu.wasm")),
-        { headers: { "content-type": "application/wasm" } },
-      );
+      if (!fs.existsSync(kernelFile)) {
+        return new Response("xnu.wasm not found; run `zig build xnu`", {
+          status: 404,
+          headers: { "content-type": "text/plain; charset=utf-8" },
+        });
+      }
+      const f = Bun.file(kernelFile);
+      return new Response(f, {
+        headers: {
+          "content-type": "application/wasm",
+          "content-length": String(f.size),
+          "cache-control": "no-store",
+        },
+      });
     }
     if (url.pathname === "/xnu_core.mjs") {
       return new Response(
@@ -99,21 +122,27 @@ Bun.serve({
       );
     }
     if (url.pathname === "/initrd") {
-      const initrdFile = path.join(
-        root,
-        process.env.INITRD || "vendor/build/rootfs.cpio.zst",
-      );
       if (!fs.existsSync(initrdFile)) {
-        return new Response("not found", { status: 404 });
+        return new Response("initrd not found; run `zig build initrd`", {
+          status: 404,
+          headers: { "content-type": "text/plain; charset=utf-8" },
+        });
       }
-      return new Response(Bun.file(initrdFile));
+      const f = Bun.file(initrdFile);
+      return new Response(f, {
+        headers: {
+          "content-type": "application/zstd",
+          "content-length": String(f.size),
+          "x-initrd-name": path.basename(initrdFile),
+          "cache-control": "no-store",
+        },
+      });
     }
     if (url.pathname === "/guest.macho") {
-      return new Response(
-        Bun.file(
-          path.join(root, process.env.GUEST_MACHO || "vendor/build/zsh.macho"),
-        ),
-      );
+      if (!fs.existsSync(guestMachoFile)) {
+        return new Response("guest.macho not found", { status: 404 });
+      }
+      return new Response(Bun.file(guestMachoFile));
     }
     let p = url.pathname === "/" ? "/index.html" : url.pathname;
     const file = path.resolve(root, "host/web", "." + p);
@@ -130,6 +159,12 @@ Bun.serve({
 });
 
 console.log(`xnu-wasm browser demo: http://localhost:${port}/`);
+console.log(
+  `kernel: ${path.relative(root, kernelFile)}${fs.existsSync(kernelFile) ? "" : " (missing; run zig build xnu)"}`,
+);
+console.log(
+  `initrd: ${path.relative(root, initrdFile)}${fs.existsSync(initrdFile) ? ` (${(fs.statSync(initrdFile).size / (1024 * 1024)).toFixed(2)} MiB)` : " (missing; run zig build initrd)"}`,
+);
 console.log(
   `IPSW streaming: ${ipswUrl ? ipswUrl : "(disabled; set IPSW_URL)"}`,
 );

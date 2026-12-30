@@ -221,7 +221,7 @@ function setupControls() {
 
   btnResetRootfs.addEventListener("click", () => {
     activeInitrd = defaultInitrd
-      ? { bytes: defaultInitrd, label: "default", isCustom: false }
+      ? { bytes: defaultInitrd.bytes, label: defaultInitrd.name, isCustom: false }
       : { bytes: null, label: "none", isCustom: false };
     updateRootfsInfo();
     bootMachine();
@@ -264,6 +264,9 @@ async function main() {
     ]);
     if (!wasmRes.ok) {
       setStatus(`failed to load /xnu.wasm (${wasmRes.status})`, "err");
+      if (wasmRes.status === 404) {
+        termWrite("[host] xnu.wasm is missing — run `zig build xnu` and refresh.\r\n");
+      }
       return;
     }
 
@@ -275,18 +278,23 @@ async function main() {
     setStatus("compiling xnu.wasm…", "warn");
     kernelMod = await WebAssembly.compile(wasmBytes);
 
+    let initBanner = "";
     if (initrdBuf) {
-      defaultInitrd = new Uint8Array(initrdBuf);
+      const name = initrdRes.headers.get("x-initrd-name") || "rootfs.cpio.zst";
+      defaultInitrd = { bytes: new Uint8Array(initrdBuf), name };
+    } else if (initrdRes.status === 404) {
+      initBanner =
+        "[host] no default initrd found — run `zig build initrd` or upload a .cpio.zst file.\r\n";
     }
     if (!activeInitrd.isCustom) {
       activeInitrd = defaultInitrd
-        ? { bytes: defaultInitrd, label: "default", isCustom: false }
+        ? { bytes: defaultInitrd.bytes, label: defaultInitrd.name, isCustom: false }
         : { bytes: null, label: "none", isCustom: false };
     }
     updateRootfsInfo();
     btnRestart.disabled = false;
 
-    await bootMachine();
+    await bootMachine(initBanner);
   } catch (e) {
     setStatus("failed to load xnu.wasm", "err");
     termWrite(`\r\n${e && e.stack ? e.stack : e}\r\n`);

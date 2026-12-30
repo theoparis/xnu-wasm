@@ -97,12 +97,17 @@ pub fn build(b: *std.Build) void {
     const dsc_dir_opt = b.option([]const u8, "dsc-dir", "Directory of loose dylibs (used when no dsc-cache is set)");
     const dyld_bin_opt = b.option([]const u8, "dyld-bin", "Path to /usr/lib/dyld binary");
     const zsh_bin_opt = b.option([]const u8, "zsh-bin", "Path to /bin/zsh binary");
+    const coreutils_dir_default = "vendor/build/coreutils-bin";
+    const has_coreutils = pathExists(b, "vendor/build/coreutils-bin/coreutils");
+    const use_coreutils = b.option(bool, "coreutils", "Include GNU coreutils in /usr/bin (auto-detected when omitted)") orelse has_coreutils;
+    const coreutils_dir_opt = b.option([]const u8, "coreutils-dir", "Directory with coreutils binary and symlinks");
     const test_launchd_opt = b.option([]const u8, "test-launchd", "Override /sbin/launchd (e.g. dyn_test)");
 
     const dsc_cache = dsc_cache_opt orelse b.graph.environ_map.get("XNU_DSC_CACHE") orelse (if (use_dyld) dsc_cache_default else "");
     const dsc_dir = dsc_dir_opt orelse b.graph.environ_map.get("XNU_DSC_DIR") orelse "";
     const dyld_bin = dyld_bin_opt orelse b.graph.environ_map.get("XNU_DYLD_BIN") orelse (if (use_dyld) dyld_default else "");
     const zsh_bin = zsh_bin_opt orelse b.graph.environ_map.get("XNU_ZSH_BIN") orelse (if (use_dyld) zsh_dyn_default else "vendor/build/zsh.macho");
+    const coreutils_dir = coreutils_dir_opt orelse b.graph.environ_map.get("XNU_COREUTILS_DIR") orelse (if (use_coreutils and use_dyld) coreutils_dir_default else "");
     const test_launchd = test_launchd_opt orelse b.graph.environ_map.get("XNU_TEST_LAUNCHD") orelse "";
 
     const initrd_run = b.addRunArtifact(xnu_full.tool_exe);
@@ -122,6 +127,8 @@ pub fn build(b: *std.Build) void {
         dsc_cache,
         "--dyld",
         dyld_bin,
+        "--coreutils-dir",
+        coreutils_dir,
     });
     if (zstd_level) |lvl| initrd_run.addArgs(&.{ "--zstd-level", lvl });
     if (use_dyld and std.mem.eql(u8, dsc_cache, dsc_cache_default) and !pathExists(b, dsc_cache_default) and has_dyld_inputs) {
@@ -164,4 +171,10 @@ pub fn build(b: *std.Build) void {
     zsh_build.setEnvironmentVariable("NCURSES_SRC", ncurses_root);
     zsh_build.setEnvironmentVariable("ZIG_EXE", b.graph.zig_exe);
     guest_step.dependOn(&zsh_build.step);
+
+    // ---- GNU coreutils (dynamic aarch64-ios single-binary, zig cc + ld64.lld) ----
+    const coreutils_step = b.step("coreutils", "Build GNU coreutils (dynamic aarch64-ios multicall binary)");
+    const coreutils_build = b.addSystemCommand(&.{ "bash", "host/build-coreutils.sh" });
+    coreutils_build.setEnvironmentVariable("ZIG_EXE", b.graph.zig_exe);
+    coreutils_step.dependOn(&coreutils_build.step);
 }

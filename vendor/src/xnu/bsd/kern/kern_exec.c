@@ -389,7 +389,7 @@ struct exec_port_actions {
 
 struct image_params;    /* Forward */
 static int exec_activate_image(struct image_params *imgp);
-static int exec_copyout_strings(struct image_params *imgp, user_addr_t *stackp);
+static int exec_copyout_strings(struct image_params *imgp, user_addr_t *stackp, int extra_slots);
 static int load_return_to_errno(load_return_t lrtn);
 static int execargs_alloc(struct image_params *imgp);
 static int execargs_free(struct image_params *imgp);
@@ -2522,7 +2522,7 @@ grade:
 		 * space.
 		 */
 		ap = p->user_stack;
-		error = exec_copyout_strings(imgp, &ap);
+		error = exec_copyout_strings(imgp, &ap, (load_result.dynlinker || load_result.is_rosetta) ? 1 : 0);
 		if (error) {
 			vm_map_switch_back(switch_ctx);
 
@@ -6524,7 +6524,7 @@ copyoutptr(user_addr_t ua, user_addr_t ptr, int ptr_size)
  */
 __attribute__((noinline))
 static int
-exec_copyout_strings(struct image_params *imgp, user_addr_t *stackp)
+exec_copyout_strings(struct image_params *imgp, user_addr_t *stackp, int extra_slots)
 {
 	proc_t p = vfs_context_proc(imgp->ip_vfs_context);
 	int     ptr_size = (imgp->ip_flags & IMGPF_IS_64BIT_ADDR) ? 8 : 4;
@@ -6602,6 +6602,18 @@ exec_copyout_strings(struct image_params *imgp, user_addr_t *stackp)
 	 * one for the NULLs terminating the argv, envv, and apple areas.
 	 */
 	ptr_area_size = (imgp->ip_argc + imgp->ip_envc + imgp->ip_applec + 3) * ptr_size;
+#if defined(__arm64__) || defined(__wasm__)
+	/*
+	 * The initial stack pointer must be 16-byte aligned for 64-bit
+	 * processes.  That is the argc slot, or the slot the kernel pushes
+	 * below it (the main executable's mach_header) when dyld is used
+	 * (extra_slots).  Pad between the strings and the pointer arrays
+	 * when the total would otherwise land on an 8-byte boundary.
+	 */
+	if (ptr_size == 8 && ((stack - ptr_area_size - ptr_size - (user_addr_t)extra_slots * 8) & 15) != 0) {
+		stack -= 8;
+	}
+#endif
 	stack -= ptr_area_size;
 	ptr_area = stack;
 

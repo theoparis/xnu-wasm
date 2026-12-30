@@ -1024,6 +1024,7 @@ fn runInitrd(alloc: Allocator, io: Io, environ: *const std.process.Environ.Map, 
     var dsc_dir: []const u8 = environ.get("XNU_DSC_DIR") orelse "";
     var cache_path: []const u8 = environ.get("XNU_DSC_CACHE") orelse "";
     var dyld_path: []const u8 = environ.get("XNU_DYLD_BIN") orelse "";
+    var coreutils_dir: []const u8 = environ.get("XNU_COREUTILS_DIR") orelse "";
     var zstd_level: i32 = if (environ.get("XNU_ZSTD_LEVEL")) |s| std.fmt.parseInt(i32, s, 10) catch 19 else 19;
     var i: usize = 0;
     while (i < args.len) : (i += 1) {
@@ -1037,7 +1038,7 @@ fn runInitrd(alloc: Allocator, io: Io, environ: *const std.process.Environ.Map, 
                 val = args[i];
             }
             const v = val orelse return error.MissingValue;
-            if (std.mem.eql(u8, key, "--stage")) stage = v else if (std.mem.eql(u8, key, "--out")) out = v else if (std.mem.eql(u8, key, "--init")) init_path = v else if (std.mem.eql(u8, key, "--zsh")) zsh_path = v else if (std.mem.eql(u8, key, "--dyn-test")) dyn_path = v else if (std.mem.eql(u8, key, "--test-launchd")) test_launchd = v else if (std.mem.eql(u8, key, "--dsc-dir")) dsc_dir = v else if (std.mem.eql(u8, key, "--dsc-cache")) cache_path = v else if (std.mem.eql(u8, key, "--dyld")) dyld_path = v else if (std.mem.eql(u8, key, "--zstd-level")) zstd_level = try std.fmt.parseInt(i32, v, 10) else return error.UnknownArg;
+            if (std.mem.eql(u8, key, "--stage")) stage = v else if (std.mem.eql(u8, key, "--out")) out = v else if (std.mem.eql(u8, key, "--init")) init_path = v else if (std.mem.eql(u8, key, "--zsh")) zsh_path = v else if (std.mem.eql(u8, key, "--dyn-test")) dyn_path = v else if (std.mem.eql(u8, key, "--test-launchd")) test_launchd = v else if (std.mem.eql(u8, key, "--dsc-dir")) dsc_dir = v else if (std.mem.eql(u8, key, "--dsc-cache")) cache_path = v else if (std.mem.eql(u8, key, "--dyld")) dyld_path = v else if (std.mem.eql(u8, key, "--coreutils-dir")) coreutils_dir = v else if (std.mem.eql(u8, key, "--zstd-level")) zstd_level = try std.fmt.parseInt(i32, v, 10) else return error.UnknownArg;
         } else return error.UnknownArg;
     }
     const stage_abs = try absPath(alloc, io, stage);
@@ -1105,6 +1106,25 @@ fn runInitrd(alloc: Allocator, io: Io, environ: *const std.process.Environ.Map, 
         const cache_dst = try std.fs.path.join(alloc, &.{ stage_abs, "System", "Library", "Caches", "com.apple.dyld", "dyld_shared_cache_arm64e" });
         if (std.fs.path.dirname(cache_dst)) |d| try Dir.cwd().createDirPath(io, d);
         try copyFileMode(alloc, io, cache_path, cache_dst, 0o644);
+    }
+    if (coreutils_dir.len > 0) {
+        const usr_bin = try std.fs.path.join(alloc, &.{ stage_abs, "usr", "bin" });
+        try Dir.cwd().createDirPath(io, usr_bin);
+        for (try listDir(alloc, io, coreutils_dir)) |e| {
+            const src = try std.fs.path.join(alloc, &.{ coreutils_dir, e.name });
+            const dst = try std.fs.path.join(alloc, &.{ usr_bin, e.name });
+            const st = Dir.cwd().statFile(io, src, .{ .follow_symlinks = false }) catch continue;
+            if (st.kind == .sym_link) {
+                var lbuf: [4096]u8 = undefined;
+                const n = Dir.cwd().readLink(io, src, &lbuf) catch continue;
+                Dir.cwd().symLink(io, lbuf[0..n], dst, .{}) catch |err| switch (err) {
+                    error.PathAlreadyExists => {},
+                    else => return err,
+                };
+            } else if (st.kind == .file) {
+                try copyFileMode(alloc, io, src, dst, 0o755);
+            }
+        }
     }
     const sh_link = try std.fs.path.join(alloc, &.{ stage_abs, "bin", "sh" });
     Dir.cwd().symLink(io, "zsh", sh_link, .{}) catch |err| switch (err) {

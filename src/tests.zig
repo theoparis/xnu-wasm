@@ -156,11 +156,41 @@ test "AdvSIMD UMINV and strlen probe" {
     // v0 = "abcdefghijklmnop" (no zero); v1 = "abcdefghijklmno\0"
     TestCpu.c.v[0] = .{ 0x6463626166656468, 0x716f6e6d6c6b6a69 };
     TestCpu.c.v[1] = .{ 0x6463626166656468, 0x006f6e6d6c6b6a69 };
-    // uminv b2, v0.16b  (0x6e31a802) ; uminv b3, v1.16b (0x6e31a803)
-    try TestCpu.run(&.{ 0x6e31a802, 0x6e31a803 });
-    try std.testing.expectEqual(@as(u64, 0x68), TestCpu.c.v[2][0] & 0xff);
+    // uminv b2, v0.16b  (0x6e31a802) ; uminv b3, v1.16b (0x6e31a823)
+    // fmov w4, s3 (0x1e260064)
+    try TestCpu.run(&.{ 0x6e31a802, 0x6e31a823, 0x1e260064 });
+    try std.testing.expectEqual(@as(u64, 0x61), TestCpu.c.v[2][0] & 0xff);
     try std.testing.expectEqual(@as(u64, 0x00), TestCpu.c.v[3][0] & 0xff);
-    // fmov w4, s3
-    try TestCpu.run(&.{0x1e260064});
     try std.testing.expectEqual(@as(u64, 0), TestCpu.c.x[4] & 0xffffffff);
+}
+
+test "AdvSIMD FMOV scalar immediate" {
+    try TestCpu.reset();
+    // fmov d10, #0.5 ; fmov d11, #1.0 ; fmov d13, #16.0 ; fmov s1, #-2.0
+    try TestCpu.run(&.{ 0x1e6c100a, 0x1e6e100b, 0x1e66100d, 0x1e301001 });
+    try std.testing.expectEqual(@as(u64, 0x3fe0_0000_0000_0000), TestCpu.c.v[10][0]);
+    try std.testing.expectEqual(@as(u64, 0x3ff0_0000_0000_0000), TestCpu.c.v[11][0]);
+    try std.testing.expectEqual(@as(u64, 0x4030_0000_0000_0000), TestCpu.c.v[13][0]);
+    try std.testing.expectEqual(@as(u64, 0xc000_0000), TestCpu.c.v[1][0]);
+}
+
+test "AdvSIMD libpthread key-slot select sequence" {
+    inline for (.{ [2]u64{ 1, 2 }, [2]u64{ 2, 1 } }) |mask| {
+        try TestCpu.reset();
+        TestCpu.c.sp = 0x2000800;
+        TestCpu.c.x[13] = 0x2000100;
+        TestCpu.c.x[9] = 0x2000200;
+        TestCpu.c.x[20] = 0x1234;
+        TestCpu.c.v[0] = .{ 0xffff_ffff_ffff_ffff, 0 };
+        TestCpu.c.v[2] = mask;
+        // fmov d1, x13 ; mov.d v1[1], x9 ; xtn.2s v0, v0 ; and.8b v0, v0, v2
+        // umaxp.2s v0, v0, v0 ; fmov w9, s0 ; mov w10, #2 ; sub w9, w10, w9
+        // mov x10, sp ; bfi x10, x9, #3, #1 ; and x9, x9, #0xff ; str q1, [sp] ; ldr x10, [x10]
+        try TestCpu.run(&.{
+            0x9e6701a1, 0x4e181d21, 0x0ea12800, 0x0e221c00, 0x2ea0a400, 0x1e260009,
+            0x5280004a, 0x4b090149, 0x910003ea, 0xb37d012a, 0x92401d29, 0x3d8003e1,
+            0xf940014a,
+        });
+        try std.testing.expect(TestCpu.c.x[10] == 0x2000100 or TestCpu.c.x[10] == 0x2000200);
+    }
 }

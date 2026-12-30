@@ -511,6 +511,28 @@ pub fn exec(cpu: *Cpu, w: u32) StepError!bool {
         return true;
     }
 
+    // FMOV (scalar, immediate): 0 0 0 11110 ftype(2) 1 imm8 100 00000 Rd
+    //   ftype 0 = single, 1 = double (VFPExpandImm).
+    if ((w & 0xff20_1fe0) == 0x1e20_1000 and ((w >> 22) & 3) <= 1) {
+        const ftype: u2 = @truncate((w >> 22) & 3);
+        const imm8: u8 = @intCast((w >> 13) & 0xff);
+        const rd: u5 = @truncate(w);
+        const a: u64 = (imm8 >> 7) & 1;
+        const b: u64 = (imm8 >> 6) & 1;
+        const cd: u64 = (imm8 >> 4) & 3;
+        const efgh: u64 = imm8 & 0xf;
+        if (ftype == 0) {
+            const exp8: u64 = ((b ^ 1) << 7) | (if (b == 1) @as(u64, 0x1f) << 2 else 0) | cd;
+            const bits32: u32 = @intCast((a << 31) | (exp8 << 23) | (efgh << 19));
+            writeVec(cpu, rd, .{ @as(u64, bits32), 0 });
+        } else {
+            const exp11: u64 = ((b ^ 1) << 10) | (if (b == 1) @as(u64, 0xff) << 2 else 0) | cd;
+            const bits64: u64 = (a << 63) | (exp11 << 52) | (efgh << 48);
+            writeVec(cpu, rd, .{ bits64, 0 });
+        }
+        return true;
+    }
+
     // FMOV (general register) <-> FP, and FMOV scalar register:
     //   0 0 0 11110 00 type(2) 1 rmode(2) opcode(3) 000000 Rn Rd
     //   opcode bit16 (op): 1 = GPR -> FP, 0 = FP -> GPR

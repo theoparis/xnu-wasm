@@ -263,6 +263,15 @@ user_fault(thread_t thread, arm_saved_state_t *state, const struct kw_event *ev)
 		printf("[wasm-fault] pid=%d kr=%d access=%d va=0x%llx pc=0x%llx lr=0x%llx\n",
 		    proc_selfpid(), kr, ev->access, (unsigned long long)va,
 		    (unsigned long long)ss->pc, (unsigned long long)ss->lr);
+		printf("[wasm-fault] sp=0x%llx fp=0x%llx x0=0x%llx x1=0x%llx x2=0x%llx x3=0x%llx x8=0x%llx x9=0x%llx x10=0x%llx x11=0x%llx x12=0x%llx x13=0x%llx x19=0x%llx x20=0x%llx x21=0x%llx\n",
+		    (unsigned long long)ss->sp, (unsigned long long)ss->fp,
+		    (unsigned long long)ss->x[0], (unsigned long long)ss->x[1],
+		    (unsigned long long)ss->x[2], (unsigned long long)ss->x[3],
+		    (unsigned long long)ss->x[8], (unsigned long long)ss->x[9],
+		    (unsigned long long)ss->x[10], (unsigned long long)ss->x[11],
+		    (unsigned long long)ss->x[12], (unsigned long long)ss->x[13],
+		    (unsigned long long)ss->x[19], (unsigned long long)ss->x[20],
+		    (unsigned long long)ss->x[21]);
 	}
 	user_exception(state, EXC_BAD_ACCESS,
 	    kr == KERN_PROTECTION_FAILURE ? KERN_PROTECTION_FAILURE : KERN_INVALID_ADDRESS,

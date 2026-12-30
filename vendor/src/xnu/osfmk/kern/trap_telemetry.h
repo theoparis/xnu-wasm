@@ -257,7 +257,7 @@ extern struct kernel_brk_descriptor kernel_brk_descriptors_end[]
 __SECTION_END_SYM("__DATA_CONST", "__kern_brk_desc");
 
 #define KERNEL_BRK_DESCRIPTOR_DEFINE(name, ...) \
-__PLACE_IN_SECTION("__DATA_CONST,__kern_brk_desc") \
+__PLACE_IN_SECTION(__XNU_SEGSECT("__DATA_CONST", "__kern_brk_desc")) \
 static const struct kernel_brk_descriptor name = { __VA_ARGS__ };
 
 const static inline struct kernel_brk_descriptor *

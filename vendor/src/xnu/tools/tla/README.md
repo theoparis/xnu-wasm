@@ -10,7 +10,6 @@ To perform spec checking, use the wrappers provided in the directory:
     # possibly tweak <spec.cfg>
     $ ./scripts/tlc <spec.tla> | tee spec.log
 
-
 Plusacl Tips and tricks
 -----------------------
 
@@ -31,12 +30,10 @@ variables can be elided from the spec View:
   they tend to replicate something that's already part of the state and isn't
   being reset after use and similarly make TLC believe this is new state.
 
-
 PlusCal also doesn't have a notion of "scope" for variables, so going out of
 scope must be implemented by hand bey resetting variables to `defaultInitValue`
 when their value is no longer used. This similarly makes TLC converge faster
 by avoiding unnecessary pollution of the state due to historical artefacts.
-
 
 rwlock.tla
 ----------
@@ -56,5 +53,3 @@ The point of the model is to validate basic properties:
 
 The model allows for each process to do `Steps` operations in a row,
 and the model checks threads complete.
-
-

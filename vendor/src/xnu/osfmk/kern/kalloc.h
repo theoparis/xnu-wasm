@@ -1589,6 +1589,11 @@ kt_size(vm_size_t s1, vm_size_t s2, vm_size_t c2)
 #else /* __BUILDING_XNU_LIBRARY__ */
 /* Special segments are not used when building for user-mode */
 #define KALLOC_TYPE_SEGMENT "__DATA"
+#endif
+#if defined(__wasm__)
+#define KALLOC_TYPE_SEGSECT(sect) __XNU_SEGSECT(KALLOC_TYPE_SEGMENT, sect)
+#else
+#define KALLOC_TYPE_SEGSECT(sect) KALLOC_TYPE_SEGMENT ", " sect ", regular, live_support"
 #endif /* __BUILDING_XNU_LIBRARY__ */
 
 /*
@@ -1666,8 +1671,7 @@ kt_size(vm_size_t s1, vm_size_t s2, vm_size_t c2)
 
 #define _KALLOC_TYPE_DEFINE(var, type, flags)                       \
 	__kalloc_no_kasan                                               \
-	__PLACE_IN_SECTION(KALLOC_TYPE_SEGMENT ", __kalloc_type, "      \
-	    "regular, live_support")                                    \
+	__PLACE_IN_SECTION(KALLOC_TYPE_SEGSECT("__kalloc_type"))                                    \
 	struct kalloc_type_view var[1] = { {                            \
 	    .kt_zv.zv_name = "site." #type,                             \
 	    .kt_flags = KALLOC_TYPE_ADJUST_FLAGS(flags, type),          \
@@ -1678,8 +1682,7 @@ kt_size(vm_size_t s1, vm_size_t s2, vm_size_t c2)
 
 #define KALLOC_TYPE_VAR_DEFINE_3(var, type, flags)                  \
 	__kalloc_no_kasan                                               \
-	__PLACE_IN_SECTION(KALLOC_TYPE_SEGMENT ", __kalloc_var, "       \
-	    "regular, live_support")                                    \
+	__PLACE_IN_SECTION(KALLOC_TYPE_SEGSECT("__kalloc_var"))                                    \
 	struct kalloc_type_var_view var[1] = { {                        \
 	    .kt_version = KT_V1,                                        \
 	    .kt_name = "site." #type,                                   \
@@ -1691,8 +1694,7 @@ kt_size(vm_size_t s1, vm_size_t s2, vm_size_t c2)
 
 #define KALLOC_TYPE_VAR_DEFINE_4(var, hdr, type, flags)             \
 	__kalloc_no_kasan                                               \
-	__PLACE_IN_SECTION(KALLOC_TYPE_SEGMENT ", __kalloc_var, "       \
-	    "regular, live_support")                                    \
+	__PLACE_IN_SECTION(KALLOC_TYPE_SEGSECT("__kalloc_var"))                                    \
 	struct kalloc_type_var_view var[1] = { {                        \
 	    .kt_version = KT_V1,                                        \
 	    .kt_name = "site." #hdr "." #type,                          \

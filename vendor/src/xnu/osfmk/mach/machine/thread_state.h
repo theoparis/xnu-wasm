@@ -31,7 +31,7 @@
 
 #if defined (__i386__) || defined(__x86_64__)
 #include "mach/i386/thread_state.h"
-#elif defined (__arm__) || defined (__arm64__)
+#elif defined (__arm__) || (defined(__arm64__) || defined(__wasm__))
 #include "mach/arm/thread_state.h"
 #else
 #error architecture not supported
@@ -45,7 +45,7 @@
 #   if THREAD_STATE_MAX < I386_THREAD_STATE_MAX
 #       error THREAD_STATE_MAX is too small
 #   endif
-#elif defined (__arm__) || defined (__arm64__)
+#elif defined (__arm__) || (defined(__arm64__) || defined(__wasm__))
 #   if THREAD_STATE_MAX < ARM_THREAD_STATE_MAX
 #       error THREAD_STATE_MAX is too small
 #   endif

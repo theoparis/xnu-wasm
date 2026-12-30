@@ -309,9 +309,9 @@ LCK_GRP_DECLARE(g_dyldinfo_mtx_grp, "g_dyldinfo");
 LCK_MTX_DECLARE(g_dyldinfo_mtx, &g_dyldinfo_mtx_grp);
 
 static void task_io_rate_exceeded(ledger_warning_t warning, const void *param0)
-asm("_SENDING_NOTIFICATION__THIS_PROCESS_IS_CAUSING_TOO_MUCH_IO");
+asm(__XNU_SYM_PREFIX "SENDING_NOTIFICATION__THIS_PROCESS_IS_CAUSING_TOO_MUCH_IO");
 static void task_wakeups_rate_exceeded(ledger_warning_t warning, const void *param0)
-asm("_SENDING_NOTIFICATION__THIS_PROCESS_IS_CAUSING_TOO_MANY_WAKEUPS");
+asm(__XNU_SYM_PREFIX "SENDING_NOTIFICATION__THIS_PROCESS_IS_CAUSING_TOO_MANY_WAKEUPS");
 static void task_footprint_exceeded(ledger_warning_t warning, const void *param0);
 static void task_conclave_mem_limit_exceeded(ledger_warning_t warning, const void *param0);
 

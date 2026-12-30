@@ -43,7 +43,7 @@
 #define _ARM_MACHTYPES_H_
 #define _MACHTYPES_H_
 
-#if defined (__arm__) || defined (__arm64__)
+#if defined (__arm__) || (defined(__arm64__) || defined(__wasm__))
 
 #ifndef __ASSEMBLER__
 #include <arm/_types.h>
@@ -73,7 +73,7 @@ typedef int32_t                 register_t;
 
 #if !defined(_ANSI_SOURCE) && (!defined(_POSIX_C_SOURCE) || defined(_DARWIN_C_SOURCE))
 /* These types are used for reserving the largest possible size. */
-#ifdef __arm64__
+#if defined(__arm64__) || defined(__wasm__)
 typedef u_int64_t               user_addr_t;
 typedef u_int64_t               user_size_t;
 typedef int64_t                 user_ssize_t;
@@ -158,7 +158,7 @@ typedef __int64_t               user32_off_t;
 /* This defines the size of syscall arguments after copying into the kernel: */
 #if defined(__arm__)
 typedef u_int32_t               syscall_arg_t;
-#elif defined(__arm64__)
+#elif (defined(__arm64__) || defined(__wasm__))
 typedef u_int64_t               syscall_arg_t;
 #else
 #error Unknown architecture.

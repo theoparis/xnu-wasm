@@ -29,7 +29,7 @@
 #ifndef _OS__OSBYTEORDERARM_H
 #define _OS__OSBYTEORDERARM_H
 
-#if defined (__arm__) || defined(__arm64__)
+#if defined (__arm__) || (defined(__arm64__) || defined(__wasm__))
 
 #include <sys/_types.h>
 

@@ -90,7 +90,7 @@
 #ifndef _ARM___ENDIAN_H_
 #define _ARM___ENDIAN_H_
 
-#if defined (__arm__) || defined (__arm64__)
+#if defined (__arm__) || (defined(__arm64__) || defined(__wasm__))
 
 #include <sys/__endian.h>
 

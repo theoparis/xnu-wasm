@@ -30,8 +30,10 @@
 
 #if defined (__i386__) || defined(__x86_64__)
 #include "i386/smp.h"
-#elif defined (__arm__) || defined (__arm64__)
+#elif defined (__arm__) || defined(__arm64__)
 #include "arm/smp.h"
+#elif defined (__wasm__)
+#include "wasm/smp.h"
 #else
 #error architecture not supported
 #endif

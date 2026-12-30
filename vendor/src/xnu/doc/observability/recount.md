@@ -13,14 +13,13 @@ ARM64 devices can also track task and thread energy in nanojoules,
 but only at the granularity of thread context switch,
 not between user and system.
 
-
 By default, Recount tracks its counters per-CPU kind (e.g. performance or efficiency) for threads, per-CPU for tasks, and per-CPU kind for coalitions.
 
 ## High-Level Interfaces
 
 These interfaces report counter data to user space and are backed by Recount.
 
-| Interface                   | Entity      | Target        | Tests | Time | CPI | Energy | Perf Levels | Secure |
+|                   Interface | Entity      | Target        | Tests | Time | CPI | Energy | Perf Levels | Secure |
 | --------------------------: | ----------- | ------------- | :---: | :--: | :-: | :----: | :---------: | :----: |
 |                 `getrusage` | task        | self/children |  FP   |  ✓¹  |     |        |             |        |
 |           `prod_pid_rusage` | task        | pid           |  FP   |  ✓   |  ✓  |   ✓    |     ✓²      |   ✓²   |
@@ -56,15 +55,15 @@ By default, it prints the times in seconds, but the `-M` flag switches the outpu
 - `recount thread <thread-ptr> [...]` prints a table of per-CPU kind counts for threads.
 
 - `recount task <task-ptr> [...]` prints a table of per-CPU counts for tasks.
-	- `-T` prints the task's active thread counters in additional tables.
-	- `-F <name>` finds the task matching the provided name instead of using a task pointer.
+  - `-T` prints the task's active thread counters in additional tables.
+  - `-F <name>` finds the task matching the provided name instead of using a task pointer.
 
 - `recount coalition <coalition-ptr>` prints a table of per-CPU kind counts for each coalition, not including the currently-active tasks.
-Coalition pointers can be found with the `showtaskcoalitions` macro, and should be _resource_ coalitions.
+  Coalition pointers can be found with the `showtaskcoalitions` macro, and should be _resource_ coalitions.
 
 - `recount processor <processor-ptr-or-cpu-id>` prints a table of counts for a processor.
-	- `-T` prints the processor's active thread counters in an additional table.
-	- `-A` includes all processors in the output.
+  - `-T` prints the processor's active thread counters in an additional table.
+  - `-A` includes all processors in the output.
 
 - `recount diagnose` prints information useful for debugging the Recount subsystem itself.
 

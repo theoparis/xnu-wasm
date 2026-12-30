@@ -251,6 +251,21 @@
 /* D-Cache. */
 #define MMU_CLINE   6
 
+#elif defined (__wasm__)
+
+/*
+ * The wasm machine: user code is AArch64 EL0 under kwemu; the register
+ * formats below describe that guest, there is no hardware behind them.
+ */
+#define MMU_I_CLINE 6
+#define MMU_CLINE   6
+#ifndef MAX_L2_CLINE
+#define MAX_L2_CLINE 7
+#endif
+#ifndef MAX_CPU_CLUSTERS
+#define MAX_CPU_CLUSTERS 1
+#endif
+
 #else
 #error processor not supported
 #endif

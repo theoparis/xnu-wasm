@@ -15,8 +15,8 @@ Python installed.
 The current implementation re-exports a lot of submodules through the XNU main module. This leads to some
 surprising behavior:
 
-* Name collisions at the top level may override methods with unexpected results.
-* New imports may change the order of imports, leading to some surpising side effects.
+- Name collisions at the top level may override methods with unexpected results.
+- New imports may change the order of imports, leading to some surpising side effects.
 
 Please avoid `from xnu import *` where possible and always explicitly import only what is
 required from other modules.
@@ -99,14 +99,15 @@ When no explicit encoding is selected then UTF-8 is the default.
 mystring = mybytes.decode()
 mybytes = mystring.encode()
 ```
+
 In most cases **utf-8** will work but be careful to be sure that the encoding matches your data.
 
 There are two options to consider when trying to get a string out of the raw data without knowing if
 they are valid string or not:
 
-* **lossy conversion** - escapes all non-standard characters in form of ‘\xNNN’
-* **lossless conversion** - maps invalid characters to special unicode range so it can reconstruct
-the string precisely
+- **lossy conversion** - escapes all non-standard characters in form of ‘\xNNN’
+- **lossless conversion** - maps invalid characters to special unicode range so it can reconstruct
+  the string precisely
 
 Which to use depends on the transformation goals. The lossy conversion produces a printable string
 with strange characters in it. The lossless option is meant to be used when a string is only a transport
@@ -185,16 +186,16 @@ $ xcrun -sdk <sdk> lldb -c core <dsym_path>/<kernel image>
 The actual steps are identical to previous testing. Run of a macro to different file with `-o <outfile>`
 option. Then run `diff` on the outputs of the baseline and modified code:
 
-* No environment variables to get baseline
-* Modified dSYM as described above
+- No environment variables to get baseline
+- Modified dSYM as described above
 
 It’s difficult to make this automated:
 
-* Some macros needs arguments which must be found in a core file.
-* Some macros take a long time to run against a target (more than 30 minutes). Instead, a core dump
+- Some macros needs arguments which must be found in a core file.
+- Some macros take a long time to run against a target (more than 30 minutes). Instead, a core dump
   should be taken and then inspected afterwards, but this ties up a lab device for the duration of the
   test.
-* Even with coredumps, testing the macros takes too long in our automation system and triggers the
+- Even with coredumps, testing the macros takes too long in our automation system and triggers the
   failsafe timeout.
 
 ### Code coverage
@@ -219,7 +220,6 @@ Coverage info saved to: "/tmp/coverage.cov"
 You can then run `coverage html --data-file=/tmp/coverage.cov` in your terminal
 to generate an HTML report.
 
-
 Combine coverage from multiple files:
 
 ```
@@ -237,9 +237,11 @@ It is possible to start coverage collection **before** importing the operating s
 loading macros to check code run during bootstrapping.
 
 For this, you'll need to run coverage manually:
+
 # 1. Start LLDB
 
 # 2. Load and start code coverage recording.
+
 (lldb) script import coverage
 (lldb) script cov = coverage.Coverage(data_file=_filepath_)
 (lldb) script cov.start()
@@ -247,6 +249,7 @@ For this, you'll need to run coverage manually:
 # 3. Load macros
 
 # 4. Collect the coverage.
+
 (lldb) script cov.stop()
 (lldb) script cov.save()
 
@@ -320,16 +323,16 @@ Problem: Something wrong is going on with addkext macro. What now?
     Failed to read MachO for address 18446741875027613136 errormessage: seek to offset 2169512 is outside window [0, 1310]
     Failed to read MachO for address 18446741875033537424 errormessage: seek to offset 8093880 is outside window [0, 1536]
     Failed to read MachO for address 18446741875033568304 errormessage: seek to offset 8124208 is outside window [0, 1536]
-	...
-	Fetching dSYM for 049b9a29-2efc-32c0-8a7f-5f29c12b870c
+    ...
+    Fetching dSYM for 049b9a29-2efc-32c0-8a7f-5f29c12b870c
     Adding dSYM (049b9a29-2efc-32c0-8a7f-5f29c12b870c) for /Library/Caches/com.apple.bni.symbols/bursar.apple.com/dsyms/StarE/AppleEmbeddedPCIE/AppleEmbeddedPCIE-502.100.35~3/049B9A29-2EFC-32C0-8A7F-5F29C12B870C/AppleT8103PCIeC
     section '__TEXT' loaded at 0xfffffe001478c780
 
 There is no exception, lot of errors and no output. So what next?
 Try to narrow the problem down to an isolated piece of macro code:
 
-  1. Try to get values of globals through regular LLDB commands
-  2. Use interactive mode and invoke functions with arguments directly.
+1. Try to get values of globals through regular LLDB commands
+2. Use interactive mode and invoke functions with arguments directly.
 
 After inspecting addkext macro code and calling few functions with arguments directly we can see that there is an
 exception in the end. It was just captured in try/catch block. So the simplified reproducer is:
@@ -364,20 +367,20 @@ Clearly an external library is involved and execution flow jumps between dSYM an
 Lets try to look around with a debugger.
 
     (lldb) script
-	# Prepare data variable as described above.
+    # Prepare data variable as described above.
 
-	# Run last statement with debugger.
-	>>> import pdb
-	>>> pdb.run('m = macho.MemMacho(data, len(data))', globals(), locals())
-	> <string>(1)<module>()
+    # Run last statement with debugger.
+    >>> import pdb
+    >>> pdb.run('m = macho.MemMacho(data, len(data))', globals(), locals())
+    > <string>(1)<module>()
 
-	# Show debugger's help
-	(Pdb) help
+    # Show debugger's help
+    (Pdb) help
 
 It is not possible to break on exception. Python uses them a lot so it is better to put a breakpoint to source
 code. This puts breakpoint on the IOError exception mentioned above.
 
-	(Pdb) break ~/Library/Python/3.8/lib/python/site-packages/macholib/util.py:76
+    (Pdb) break ~/Library/Python/3.8/lib/python/site-packages/macholib/util.py:76
     Breakpoint 4 at ~/Library/Python/3.8/lib/python/site-packages/macholib/util.py:76
 
 You can now single step or continue the execution as usuall for a debugger.
@@ -405,7 +408,6 @@ You can now single step or continue the execution as usuall for a debugger.
     -> self._checkwindow(seekto, "seek")
     > /Users/.../Library/Python/3.8/lib/python/site-packages/macholib/util.py(76)_checkwindow()
     -> raise IOError(
-
 
 Now we can move a frame above and inspect stopped target:
 

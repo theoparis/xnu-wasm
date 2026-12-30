@@ -461,6 +461,8 @@ sysctl_hw_generic(__unused struct sysctl_oid *oidp, void *arg1,
 		{
 			cpufamily = cpuid_get_cpufamily();
 		}
+#elif defined(__wasm__)
+		cpufamily = CPUFAMILY_UNKNOWN;
 #else
 #error unknown architecture
 #endif
@@ -475,6 +477,8 @@ sysctl_hw_generic(__unused struct sysctl_oid *oidp, void *arg1,
 		{
 			cpusubfamily = cpuid_get_cpusubfamily();
 		}
+#elif defined(__wasm__)
+		cpusubfamily = CPUSUBFAMILY_UNKNOWN;
 #else
 #error unknown architecture
 #endif
@@ -650,6 +654,10 @@ sysctl_hw_cachesize(struct sysctl_oid *oidp __unused, void *arg1 __unused,
 	cachesize[0] = ml_get_machine_mem();
 	cachesize[1] = cache_info_type(min_perflevel_cluster_type)->c_dsize; /* Using the DCache */
 	cachesize[2] = cache_info_type(min_perflevel_cluster_type)->c_l2size;
+#elif __wasm__
+	cachesize[0] = ml_get_machine_mem();
+	cachesize[1] = 64 * 1024;
+	cachesize[2] = 4 * 1024 * 1024;
 #else
 #error unknown architecture
 #endif
@@ -1344,6 +1352,8 @@ sysctl_mib_init(void)
 	cpu64bit = (_get_cpu_capabilities() & k64Bit) == k64Bit;
 #elif defined (__arm64__)
 	cpu64bit = (cpu_type() & CPU_ARCH_ABI64) == CPU_ARCH_ABI64;
+#elif defined (__wasm__)
+	cpu64bit = TRUE;
 #else
 #error Unsupported arch
 #endif
@@ -1374,8 +1384,14 @@ sysctl_mib_init(void)
 	cacheconfig[6] = 0;
 
 	packages = 1;
+#elif defined(__wasm__)
+	cacheconfig[0] = 1;
+	cacheconfig[1] = 1;
+	cacheconfig[2] = 1;
+	packages = 1;
 #else
 #error unknown architecture
+
 #endif /* !__i386__ && !__x86_64 && !__arm64__ */
 }
 

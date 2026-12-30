@@ -72,6 +72,7 @@ SECURITY_READ_ONLY_LATE(static IOPlatformExpertDevice*) gRootNub;
 void
 IOKitInitializeTime( void )
 {
+#if !defined(__wasm__)
 	mach_timespec_t         t;
 
 	t.tv_sec = 30;
@@ -83,7 +84,9 @@ IOKitInitializeTime( void )
 	IOService::waitForService(
 		IOService::resourceMatching("IONVRAM"), &t );
 #endif
+#endif /* !defined(__wasm__) */
 
+	/* On wasm the calendar reads the host's wall clock through WASI. */
 	clock_initialize_calendar();
 }
 

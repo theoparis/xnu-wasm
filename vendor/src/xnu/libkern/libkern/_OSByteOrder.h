@@ -58,7 +58,7 @@
 #include <libkern/i386/_OSByteOrder.h>
 #endif
 
-#if defined (__arm__) || defined(__arm64__)
+#if defined (__arm__) || defined(__arm64__) || defined(__wasm__)
 #include <libkern/arm/_OSByteOrder.h>
 #endif
 

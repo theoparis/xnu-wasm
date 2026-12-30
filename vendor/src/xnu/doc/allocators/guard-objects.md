@@ -7,28 +7,27 @@ they consume outsized chunks of virtual address space, and could lead to
 exhaustion. We therefore use a different strategy for larger allocations, which
 we call guard objects.
 
-
 ## Algorithm
 
 Allocation policies are assigned to particular regions of kernel address space.
 The strategy specified by this document is used by regions such as the various
 pointer ranges of `kmem_alloc()`, which previously used a first-fit allocator.
 Under the guard-objects policy, the virtual address space is divided in
-*chunks*. A chunk has a size class of the form $2^k \times \mathtt{PAGE\_SIZE}$,
-and is made of $\mathcal{S}$ *slots* of that size. $\mathcal{S}$ varies with the
+_chunks_. A chunk has a size class of the form $2^k \times \mathtt{PAGE\_SIZE}$,
+and is made of $\mathcal{S}$ _slots_ of that size. $\mathcal{S}$ varies with the
 size class: smaller size-classes will have more slots, and larger size classes
 will have fewer. Chunks are also configured to have $\mathcal{G}$ _guards_ and
 up to $\mathcal{Q}$ _quarantines_.
 
 Chunks maintain several other important pieces of information, such as:
 
-* which slots are allocated and which slots are free;
-* a dynamic count of quarantined slots within $[0, \mathcal{Q})$;
-* a count of *available* slots, which are the number of free slots in excess
+- which slots are allocated and which slots are free;
+- a dynamic count of quarantined slots within $[0, \mathcal{Q})$;
+- a count of _available_ slots, which are the number of free slots in excess
   of guards $\mathcal{G}$ and the number of currently quarantined slots.
 
-A chunk can be in three states: *empty* if all its slots are free, *partial* if
-it has at least one available slot, *full* if it has no available slots. Chunks
+A chunk can be in three states: _empty_ if all its slots are free, _partial_ if
+it has at least one available slot, _full_ if it has no available slots. Chunks
 are maintained in lists segregated by size class and state.
 
 ### Allocating memory
@@ -113,9 +112,9 @@ rather than made immediately available.
 
 Finally, we evaluate whether the chunk needs to be moved:
 
-* if a chunk's slots are all fully free, the chunk is marked as empty, and is
+- if a chunk's slots are all fully free, the chunk is marked as empty, and is
   typically returned to the system as free space;
-* if the chunk previously had no slots available, but has any available now,
+- if the chunk previously had no slots available, but has any available now,
   the chunk is moved to the partially-free chunks list.
 
 Visually, let’s consider an example with a chunk using 16 slots,
@@ -187,7 +186,6 @@ randomized, and even in a single threaded context, clients can't assume that
 consecutive allocations will be served in address order, and as a result,
 operations crossing slot boundaries are always bugs.
 
-
 ## Security motivation
 
 With the algorithm explanation, the “guard object” moniker should start to make
@@ -224,7 +222,7 @@ pointer to the original slot. Each round, the allocator will choose one slot
 among $\mathcal{G} + 1$, when only one corresponds to the slot that was freed by
 triggering the bug. The failure rate the attackers face with this strategy is
 
-$$failure\_rate = \left(
+$$ failure_rate = \left(
 \frac{\mathcal{G}}{\mathcal{G+1}}\right)^{\mathcal{S} - \mathcal{G}}$$
 
 * $\mathcal{S} = 8, \mathcal{G} = 2$ yields a 8.8% failure rate;
@@ -284,3 +282,4 @@ $\mathcal{G} = \mathcal{Q} = \mathcal{S}/4$, yielding:
 * 25% failure rates for out-of-bound exploitation;
 * 12.5% failure rates for use-after-free exploitation.
 
+$$

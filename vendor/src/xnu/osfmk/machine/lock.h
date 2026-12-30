@@ -34,6 +34,8 @@
 #include "i386/lock.h"
 #elif defined (__arm__) || defined (__arm64__)
 #include "arm/lock.h"
+#elif defined (__wasm__)
+#include "wasm/lock.h"
 #else
 #error architecture not supported
 #endif

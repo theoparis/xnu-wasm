@@ -58,7 +58,6 @@ When applying it to the example above, we can see that:
   `{ guard_type: GUARD_TYPE_MACH_PORT, flavor: 0x200, target: 0x2703 }`
 - the payload is `0`.
 
-
 ## Typical Mach Port bugs, and how to reason about them
 
 In this section, we will describe the most common cases of Mach IPC issues
@@ -88,12 +87,10 @@ The most common sources of issues are:
 - threading safety related issues where the port management isn't properly
   synchronized.
 
-
 ## List of fatal Mach Port Guard Exceptions
 
 Some of the exceptions are always fatal (hitting them will cause the process to
 be terminated) regardless of the process kind.
-
 
 ### `kGUARD_EXC_DESTROY` 0x00000001
 
@@ -112,27 +109,24 @@ as:
   `mach_port_construct()`,
 - the usage of a guarded port descriptor in a Mach message.
 
-
 Examples of such ports are the receive rights used for XPC Connections,
 hitting such a bug usually is a sign of port right mismanagement.
-
 
 ### `kGUARD_EXC_MOD_REFS` 0x00000002
 
 - **ReportCrash Name**: `OVER_DEALLOC` or `MOD_REFS`,
 - **Target meaning**: the mach port name the incorrect operation targets,
 - **Payload meaning**:
-   - `0x0100000000000000`: a `deallocate` function,
-   - `0x0200000000000000`: a `destroy` function,
-   - `0x0300000000000000`: via the side effect of a message send (port copyin).
+  - `0x0100000000000000`: a `deallocate` function,
+  - `0x0200000000000000`: a `destroy` function,
+  - `0x0300000000000000`: via the side effect of a message send (port copyin).
 
 This exception is thrown when the last send right of a pinned mach port is being
 destroyed. Pinned ports must never have a send right count going to zero in a
 given IPC space.
 
-Examples of such ports are thread and task control ports.  This is usually a
+Examples of such ports are thread and task control ports. This is usually a
 sign of port-right mismanagement.
-
 
 ### `kGUARD_EXC_INVALID_OPTIONS` 0x00000003
 
@@ -144,7 +138,6 @@ sign of port-right mismanagement.
 
 There are several policies dictating the shape of options passed to calls of the
 `mach_msg()` family. These correspond to programming mistakes.
-
 
 ### `kGUARD_EXC_SET_CONTEXT` 0x00000004
 
@@ -158,7 +151,6 @@ Mach Port constructed with the `MPO_STRICT | MPO_CONTEXT_AS_GUARD` flags).
 
 Examples of such ports are the client-side receive right for XPC connections.
 This is usually a sign of port right mismanagement.
-
 
 ### `kGUARD_EXC_THREAD_SET_STATE` 0x00000005
 
@@ -174,7 +166,6 @@ This exception is thrown when a process is trying to use the
 to change thread state via replying to a Mach exception message), and that this
 is disallowed by policy for this process.
 
-
 ### `kGUARD_EXC_EXCEPTION_BEHAVIOR_ENFORCE` 0x00000006
 
 - **ReportCrash Name**: N/A,
@@ -184,7 +175,6 @@ is disallowed by policy for this process.
 This exception is thrown when a process is trying to register an exception port
 for a behavior not using a task identity port, and that this is disallowed by
 policy for this process.
-
 
 ### `kGUARD_EXC_SERVICE_PORT_VIOLATION_FATAL` 0x00000007
 
@@ -240,7 +230,6 @@ this port.
 
 This is usually a sign of port right mismanagement.
 
-
 ### `kGUARD_EXC_IMMOVABLE` 0x00000020
 
 - **ReportCrash Name**: `ILLEGAL_MOVE`,
@@ -253,14 +242,12 @@ and this has been disallowed by policy for this port type and process.
 This is usually a programming mistake (or legacy code that hasn't been updated
 to the most recent Mach IPC policies).
 
-
 ### `kGUARD_EXC_STRICT_REPLY` 0x00000040
 
 This exception is thrown for reply port semantics mistakes, if the
-`enforce_strict_reply` boot-arg is set.  As this is not a default config at this
+`enforce_strict_reply` boot-arg is set. As this is not a default config at this
 point, and that this is likely going to be phased out in favor of tracking reply
 ports at the port type level, this is left mostly undocumented on purpose.
-
 
 ### `kGUARD_EXC_INVALID_NOTIFICATION_REQ` 0x00000041
 
@@ -270,7 +257,6 @@ ports at the port type level, this is left mostly undocumented on purpose.
 
 This exception is thrown when a process is trying to arm a notification
 on a port type that disallows such requests.
-
 
 ### `kGUARD_EXC_INVALID_MPO_ENTITLEMENT` 0x00000042
 
@@ -285,7 +271,7 @@ for your process based on entitlements.
 - **ReportCrash Name**: `DESCRIPTOR_VIOLATION`,
 - **Target meaning**: The IPC space policy.
 - **Payload meaning**:
-   - `(violation_type << 56) | aux` : the violation's type, among with associated metadata
+  - `(violation_type << 56) | aux` : the violation's type, among with associated metadata
 
 This exception is thrown when a process attempts to violate any
 Mach message descriptor policies.
@@ -299,7 +285,6 @@ Mach message descriptor policies.
 This exception is thrown when a process is not allowed to send the specified
 message due to sandboxing, and that a hard failure has been requested by either
 the client or the Sandbox.
-
 
 ## List of optionally fatal Mach Port Guard Exceptions
 
@@ -317,20 +302,19 @@ be platform binaries, which in turn will turn a lot of bugs in 3p software into
 hard crashes. Most notably at this time, electron apps cause several guard
 exceptions in the Mach IPC and VM world. This is not a supported configuration.
 
-
 ### `kGUARD_EXC_INVALID_RIGHT` 0x00000100
 
 - **ReportCrash Name**: `INVALID_RIGHT`,
 - **Target meaning**: the mach port name the incorrect operation targets,
 - **Payload meaning**:
-   - `0x01 << 56`                              : `ipc_port_translate_receive` failed,
-   - `(0x02 << 56) | (right << 32) | ie_bits`  : `ipc_right_delta` failed,
-   - `(0x03 << 56) | ie_bits`                  : `ipc_right_destruct` failed,
-   - `(0x04 << 56) | (reason << 32) | ie_bits` : `ipc_right_copyin` failed,
-   - `(0x05 << 56) | ie_bits`                  : `ipc_right_dealloc` failed,
-   - `(0x06 << 56) | (otype << 32) | io_type`  : `ipc_right_deallocate_kernel` failed,
-   - `(0x07 << 56) | ie_bits`                  : invalid port in `ipc_object_translate_port_pset`,
-   - `(0x08 << 56) | ie_bits`                  : invalid pset in `ipc_object_translate_port_pset`.
+  - `0x01 << 56` : `ipc_port_translate_receive` failed,
+  - `(0x02 << 56) | (right << 32) | ie_bits` : `ipc_right_delta` failed,
+  - `(0x03 << 56) | ie_bits` : `ipc_right_destruct` failed,
+  - `(0x04 << 56) | (reason << 32) | ie_bits` : `ipc_right_copyin` failed,
+  - `(0x05 << 56) | ie_bits` : `ipc_right_dealloc` failed,
+  - `(0x06 << 56) | (otype << 32) | io_type` : `ipc_right_deallocate_kernel` failed,
+  - `(0x07 << 56) | ie_bits` : invalid port in `ipc_object_translate_port_pset`,
+  - `(0x08 << 56) | ie_bits` : invalid pset in `ipc_object_translate_port_pset`.
 
 This exception is thrown when an operation is targetting a port which rights do
 not match the caller's expectations. Examples of such mistakes are:
@@ -343,7 +327,6 @@ These correspond to cases leading to the `KERN_INVALID_RIGHT` or
 `KERN_INVALID_CAPABILITY` error codes of most Mach IPC interfaces.
 
 This is usually a sign of port right mismanagement.
-
 
 ### `kGUARD_EXC_INVALID_NAME` 0x00000200
 
@@ -359,15 +342,14 @@ Mach IPC interfaces.
 
 This is usually a sign of port right mismanagement.
 
-
 ### `kGUARD_EXC_INVALID_VALUE` 0x00000400
 
 - **ReportCrash Name**: `INVALID_VALUE`,
 - **Target meaning**: the mach port name the incorrect operation targets,
 - **Payload meaning**:
-   - `(0x01 << 56) | (type << 32)  | size`                     : invalid trailer in `mach_port_peek`,
-   - `(0x02 << 56) | (right << 32) | (delta << 16) | ie_bits`  : `ipc_right_delta` failed,
-   - `(0x03 << 56) | (srdelta << 32) | ie_bits`                : `ipc_right_destruct` failed,
+  - `(0x01 << 56) | (type << 32)  | size` : invalid trailer in `mach_port_peek`,
+  - `(0x02 << 56) | (right << 32) | (delta << 16) | ie_bits` : `ipc_right_delta` failed,
+  - `(0x03 << 56) | (srdelta << 32) | ie_bits` : `ipc_right_destruct` failed,
 
 This exception is thrown when:
 
@@ -381,7 +363,6 @@ This exception is thrown when:
 These correspond to cases leading to the `KERN_INVALID_VALUE` error code of most
 Mach IPC interfaces.
 
-
 ### `kGUARD_EXC_INVALID_ARGUMENT` 0x00000800
 
 - **ReportCrash Name**: `INVALID_ARGUMENT`,
@@ -393,23 +374,21 @@ port. This should really have been named `kGUARD_EXC_ALREADY_GUARDED`.
 
 This is usually a sign of port right mismanagement.
 
-
 ### `kGUARD_EXC_KERN_FAILURE` 0x00004000
 
 - **ReportCrash Name**: `KERN_FAILURE`,
 - **Target meaning**: always zero,
 - **Payload meaning**:
-   - `0x0100000000000000`: task other than launchd arm pd on service ports,
-   - `0x0200000000000000`: not using IOT_NOTIFICATION_PORT for pd notification,
-   - `0x0300000000000000`: notification port not owned by launchd,
-   - `0x0400000000000000`: register multiple pd notification.
+  - `0x0100000000000000`: task other than launchd arm pd on service ports,
+  - `0x0200000000000000`: not using IOT_NOTIFICATION_PORT for pd notification,
+  - `0x0300000000000000`: notification port not owned by launchd,
+  - `0x0400000000000000`: register multiple pd notification.
 
 This exception is thrown when a caller is trying to request a port-destroyed
-notification that is disallowed by system policy.  This should really have been
+notification that is disallowed by system policy. This should really have been
 named `kGUARD_EXC_INVALID_PDREQUEST`.
 
 This is usually a sign of port right mismanagement.
-
 
 ### `kGUARD_EXC_SEND_INVALID_REPLY` 0x00010000
 
@@ -423,15 +402,14 @@ reply ports or its disposition.
 
 This is usually a sign of port right mismanagement.
 
-
 ### `kGUARD_EXC_SEND_INVALID_RIGHT` 0x00020000
 
 - **ReportCrash Name**: `SEND_INVALID_RIGHT`,
 - **Target meaning**: the mach port name the incorrect operation targets,
 - **Payload meaning**:
-   - `(0x01 << 56) | disposition`: copyin port descriptor failed,
-   - `(0x02 << 56) | disposition`: copyin ool port descriptor failed,
-   - `(0x03 << 56) | disposition`: copyin guarded port descriptor failed,
+  - `(0x01 << 56) | disposition`: copyin port descriptor failed,
+  - `(0x02 << 56) | disposition`: copyin ool port descriptor failed,
+  - `(0x03 << 56) | disposition`: copyin guarded port descriptor failed,
 
 This exception is thrown when a caller is trying to send a message where one of
 the port descriptors denotes a right that doesn't match the requested
@@ -439,7 +417,6 @@ disposition (for example, a make-send disposition for a port where the process
 doesn't own a receive right).
 
 This is usually a sign of port right mismanagement.
-
 
 ### `kGUARD_EXC_SEND_INVALID_VOUCHER` 0x00040000
 
@@ -453,7 +430,6 @@ voucher ports or its disposition.
 
 This is usually a sign of port right mismanagement.
 
-
 ### `kGUARD_EXC_RCV_INVALID_NAME` 0x00080000
 
 - **ReportCrash Name**: `RCV_INVALID_NAME`,
@@ -465,12 +441,10 @@ port name for which it doesn't hold a port-set or receive right.
 
 This is usually a sign of port right mismanagement.
 
-
 ## List of soft Mach Port Guard Exceptions
 
 Some of the exceptions are never fatal (hitting them will only emit a simulated
 crash log, and the process will keep going).
-
 
 ### `kGUARD_EXC_RCV_GUARDED_DESC` 0x00100000
 
@@ -540,7 +514,7 @@ type instead of `IOT_NOTIFICATION_PORT` when requesting notifications via
 - **ReportCrash Name**: N/A,
 - **Target meaning**: The thread state flavor being set,
 - **Payload meaning**: The pid of the process which replied to the mach exception
-(0 if audit token was not present)
+  (0 if audit token was not present)
 
 This exception is thrown when a process attempts to set the thread state
 of another process via a reply to a mach exception without proper
@@ -563,4 +537,3 @@ soft error.
 
 This is the same as `kGUARD_EXC_IMMOVABLE`, except that this is delivered as a
 soft error.
-

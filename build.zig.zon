@@ -13,6 +13,10 @@
             .url = "https://invisible-island.net/archives/ncurses/ncurses-6.5.tar.gz",
             .hash = "N-V-__8AAMZOFwGYoq9VA4jW9LOy4Ud9bufE7x2ep88NNqFr",
         },
+        .zstd = .{
+            .url = "git+https://github.com/theoparis/zstd.zig#18ac3f414bf4f57d702751e3dc55bb228135896c",
+            .hash = "zstd-0.0.6-biH4jF2KEgAPsMb8vXikeNUFrr3YMhSxMnRzoZzPrB2Q",
+        },
     },
     .paths = .{ "build.zig", "build.zig.zon", "src", "include", "kernel", "host" },
 }

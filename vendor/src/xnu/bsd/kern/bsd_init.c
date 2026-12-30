@@ -1138,6 +1138,14 @@ setconf(void)
 	u_int32_t       flags;
 	kern_return_t   err;
 
+#if defined(__wasm__)
+	/* no disks: the root is kwramfs, filled from the host's initrd */
+	extern int kwramfs_mountroot(void);
+	strlcpy(rootdevice, "kwramfs", sizeof(rootdevice));
+	rootdev = NODEV;
+	mountroot = kwramfs_mountroot;
+	return;
+#endif
 	err = IOFindBSDRoot(rootdevice, sizeof(rootdevice), &rootdev, &flags);
 	if (err) {
 		printf("setconf: IOFindBSDRoot returned an error (%d);"

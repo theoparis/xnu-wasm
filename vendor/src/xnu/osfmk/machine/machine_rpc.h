@@ -32,6 +32,8 @@
 #include "i386/machine_rpc.h"
 #elif defined (__arm64__)
 #include "arm/machine_rpc.h"
+#elif defined (__wasm__)
+#include "wasm/machine_rpc.h"
 #else
 #error architecture not supported
 #endif

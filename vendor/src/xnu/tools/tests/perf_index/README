@@ -7,20 +7,19 @@ args are arguments to pass to the test. Currently only the iperf test requires
 these arguments. For example if run with the following arguments:
 ./perf_index cpu 2 100000000
 
-iperf will run the cpu workload on two threads with a total work load size of
-100000000. Since the workload is distributed over 2 threads, on a perfectly
+iperf will run the cpu workload on two threads with a total work load size of 100000000. Since the workload is distributed over 2 threads, on a perfectly
 parallel system, this would take half the time relative to if 1 was specified
 for the threads parameter. When finished running perf_index will write the
 number of seconds it took to standard out as a decimal number. Some of the test
 types have initialization and teardown steps, and these steps are not counted
-towards the time.  The workload and the time it takes to be performed differs
+towards the time. The workload and the time it takes to be performed differs
 quite drastically between test type, so you may need to play around with the
 size argument to find a value that will complete in a reasonable amount of time.
 
 In online mode, perf_index is invoked like so:
 perf_index remote server
 where remote is exactly the string "remote" and server is the control host to
-connect to.  This tells the program to connect to the specified server and wait
+connect to. This tells the program to connect to the specified server and wait
 for instructions. The server is run by running the test_controller.py python
 script with the following arguments:
 test_controller.py num_clients type threads size
@@ -30,7 +29,6 @@ report back to the server. Once the initialization is run by every client, the
 server will give the OK to every client to run the workload and begin timing.
 When done, each client reports back to the server. Once the server hears back
 from every client, it will stop timing and output the elapsed time.
-
 
 Test Types:
 Note this implementations are subject to change, for an authoritative source,
@@ -70,12 +68,18 @@ Alternatively you can build it yourself using make like so:
 SDKROOT=/path/to/sdk make
 
 For example:
+
 # build for Mac, current OS
+
 SDKROOT=/ make
+
 # build for iOS
+
 SDKROOT=`xcodebuild -sdk iphoneos.internal -version Path` make
 
 By default xnu builds all-way fat, but you can restrict this by explicitly
 specifying architectures like so:
+
 # build for only armv7 and armv7s
+
 SDKROOT=`xcodebuild -sdk iphoneos.internal -version Path` make ARCH="armv7 armv7s"

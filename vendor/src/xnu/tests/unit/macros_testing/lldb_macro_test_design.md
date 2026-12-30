@@ -20,6 +20,7 @@ The testing system has these main components:
 ### Test Executables (`tests/unit/macros_testing/`)
 
 **libdarwintest-based C executables**:
+
 - Link against kernel code to create authentic data structures
 - Use libdarwintest framework for test organization
 - Set up specific kernel scenarios (vm_map, task structures, etc.)
@@ -29,12 +30,14 @@ Example: `test_memory_macros.c` creates vm_map structures for memory macro testi
 ### LLDB Session Management (`tools/lldbmacros/tests/utils/lldb_session.py`)
 
 **LLDBGdbSession**:
+
 - Manages LLDB debugger creation and destruction
 - Automatically loads XNU macros from `tools/lldbmacros/xnu.py`
 - Supports checkpoint-based debugging with `ut_lldb_check_point()` functions
 - Provides command execution interface with variable address resolution
 
 **Key Features**:
+
 - `create_with_executable()`: Creates session with specific test executable
 - `exec(cmd)`: Executes LLDB commands with caching controlled by session configuration
 - `run_until_checkpoint(target_string)`: Stops execution at specific checkpoint
@@ -44,9 +47,11 @@ Example: `test_memory_macros.c` creates vm_map structures for memory macro testi
 ### Checkpoint Infrastructure (`tests/unit/macros_testing/`)
 
 **Checkpoint Functions**:
+
 - `ut_lldb_check_point(checkpoint_name)`: Places named breakpoints in test code using `__builtin_debugtrap()`
 
 **Features**:
+
 - Cross-platform breakpoint generation using `__builtin_debugtrap()`
 - String-based checkpoint identification
 - Process state management and continuation
@@ -65,12 +70,16 @@ Example: `test_memory_macros.c` creates vm_map structures for memory macro testi
 ## Running Tests
 
 ### Command Line Execution
+
 First, install pytest if not already available:
+
 ```bash
 # This would install pytest for the current user only, in /Users/user/Library/Python
 pip3 install pytest
 ```
+
 Then run the tests:
+
 ```bash
 # Run specific test file (builds executables automatically as needed)
 # Note: -s flag disables pytest's output capturing for debugging tests with print statements.
@@ -90,12 +99,12 @@ xcrun -sdk macosx.internal python3 -m pytest ./tools/lldbmacros/tests/ --skip-bu
 ### Build Process
 
 Test executables are built automatically by the `@with_lldb_session` decorator with intelligent session-level caching:
+
 - **Default behavior**: Each executable is built once per pytest session when first needed
 - **Session tracking**: If an executable was already built in the current session, building is skipped
 - **Skip building**: Use `--skip-build` flag to skip all building and use existing executables
 - **Build command**: Runs `make -C tests/unit SDKROOT=macosx.internal macros_testing/{executable_name}`
 - **Output location**: Built executables are placed in `tests/unit/build/sym/macros_testing/`
-
 
 ## Benefits
 
@@ -106,6 +115,7 @@ Test executables are built automatically by the `@with_lldb_session` decorator w
 ## Example Tests
 
 ### Checkpoint-Based Test
+
 ```python
 import sys
 import json
@@ -137,6 +147,7 @@ class TestCheckpoint:
 ## Test Executable Example
 
 ### Checkpoint-Based Test Executable
+
 ```c
 #include <darwintest.h>
 #include "mocks/unit_test_utils.h"

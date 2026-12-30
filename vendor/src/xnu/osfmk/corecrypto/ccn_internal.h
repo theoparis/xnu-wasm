@@ -179,7 +179,7 @@ size_t ccn_trailing_zeros(cc_size n, const cc_unit *s);
  *  @param k Number of bits to shift by.
  */
 CC_NONNULL_ALL
-void ccn_shift_right(cc_size n, cc_unit *cc_counted_by(n) r, const cc_unit *cc_counted_by(n) s, size_t k) __asm__("_ccn_shift_right");
+void ccn_shift_right(cc_size n, cc_unit *cc_counted_by(n) r, const cc_unit *cc_counted_by(n) s, size_t k) __asm__(__XNU_SYM_PREFIX "ccn_shift_right");
 
 /*! @function ccn_shift_right_multi
  *  @abstract Constant-time, SPA-safe, right shift.
@@ -197,7 +197,7 @@ void ccn_shift_right_multi(cc_size n, cc_unit *cc_counted_by(n) r, const cc_unit
  *  the _multi version doesn't return the shifted bits, but does support multiple
  *  word shifts */
 CC_NONNULL_ALL
-void ccn_shift_left(cc_size n, cc_unit *cc_counted_by(n) r, const cc_unit *cc_counted_by(n) s, size_t k) __asm__("_ccn_shift_left");
+void ccn_shift_left(cc_size n, cc_unit *cc_counted_by(n) r, const cc_unit *cc_counted_by(n) s, size_t k) __asm__(__XNU_SYM_PREFIX "ccn_shift_left");
 
 CC_NONNULL_ALL
 void ccn_shift_left_multi(cc_size n, cc_unit *cc_counted_by(n) r, const cc_unit *cc_counted_by(n) s, size_t k);
@@ -349,7 +349,7 @@ void ccn_lcm_ws(cc_ws_t ws, cc_size n, cc_unit *cc_unsafe_indexable r2n, const c
  *  { n bit, n bit -> 2 * n bit } n = count * sizeof(cc_unit) * 8
  *  { N bit, N bit -> 2N bit } N = ccn_bitsof(n) */
 CC_NONNULL((2, 3, 4))
-void ccn_mul(cc_size n, cc_unit *cc_unsafe_indexable r_2n, const cc_unit *cc_counted_by(n)s, const cc_unit *cc_counted_by(n)t) __asm__("_ccn_mul");
+void ccn_mul(cc_size n, cc_unit *cc_unsafe_indexable r_2n, const cc_unit *cc_counted_by(n)s, const cc_unit *cc_counted_by(n)t) __asm__(__XNU_SYM_PREFIX "ccn_mul");
 
 /* s[0..n) * v -> r[0..n)+return value
  *  { N bit, sizeof(cc_unit) * 8 bit -> N + sizeof(cc_unit) * 8 bit } N = n * sizeof(cc_unit) * 8 */

@@ -6,7 +6,6 @@ subsystem. Each section covers a single concept, and will cover topics such as
 motivation, design of the feature, and implementation details that are
 important.
 
-
 ## IPC space policy
 
 ### Motivation and design
@@ -20,7 +19,6 @@ system policies into a single enum per IPC space. This policy is an inherent
 immutable property of an IPC space which allows to query its value without
 holding any locks.
 
-
 ### Implementation details
 
 The source of truth for IPC policies is the `struct ipc_space::is_policy` field,
@@ -32,9 +30,8 @@ addition to that, the field is dPACed in order to be resilient to early memory
 corruption primitives.
 
 For conveniency reasons, the policy bits of a space are injected in other enums
-(such as `mach_msg_options64_t`).  The `IPC_SPACE_POLICY_BASE()` macro helps
+(such as `mach_msg_options64_t`). The `IPC_SPACE_POLICY_BASE()` macro helps
 forming types that extend the space policy.
-
 
 ## Pinned Entries
 
@@ -57,7 +54,6 @@ Pinning can be undone in two ways:
   and entries will be automatically unpinned as part of the dead-name check;
 - unpinning can be explicitly requested by the kernel.
 
-
 ### When and how to used pinned rights?
 
 Pinned rights were designed to protect `mach_task_self()` and
@@ -68,7 +64,6 @@ simple:
 - task ports are never unpinned;
 - thread ports are unpinned when the thread terminates.
 
-
 There might be other ports on the system which can use this facility, however
 they must have the right shape: either the port dying (the receive right being
 destroyed) is an adequate way to unpin the entry, or there must be a clearly
@@ -78,7 +73,6 @@ ports.
 Adding unpinning paths that can't verify that the port being unpinned is
 "theirs" would lead to weakening this feature and would reintroduce avenues
 to confuse the system due to port mismanagement bugs.
-
 
 ### Implementation details
 
@@ -98,7 +92,6 @@ lock, either right after a dead-name conversion check happened
 is still active (`ip_active()` returns true) when a dead-name conversion isn't
 desirable.
 
-
 ### Usage and enforcement
 
 Task and thread control ports are pinned for all processes within the
@@ -111,6 +104,3 @@ violations of pinning:
   the rules terminates the process);
 - other processes have a soft enforcement: violating pinning rules returns a
   `KERN_INVALID_CAPABILITY` error and generates a non fatal guard exception.
-
-
-

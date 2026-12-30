@@ -39,7 +39,7 @@
 #ifndef _ARM_LIMITS_H_
 #define _ARM_LIMITS_H_
 
-#if defined (__arm__) || defined (__arm64__)
+#if defined (__arm__) || (defined(__arm64__) || defined(__wasm__))
 
 #include <sys/cdefs.h>
 #include <arm/_limits.h>

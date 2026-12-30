@@ -314,7 +314,7 @@ void __attribute__((noinline)) SENDING_NOTIFICATION__TASK_HAS_TOO_MANY_THREADS(t
 #endif /* DEVELOPMENT || DEBUG */
 
 static void thread_cpu_time_usage_exceeded(ledger_warning_t warning, const void *arg0)
-asm("_SENDING_NOTIFICATION__THIS_THREAD_IS_CONSUMING_TOO_MUCH_CPU");
+asm(__XNU_SYM_PREFIX "SENDING_NOTIFICATION__THIS_THREAD_IS_CONSUMING_TOO_MUCH_CPU");
 
 SECURITY_READ_ONLY_LATE(struct _thread_ledger_indices) thread_ledgers;
 

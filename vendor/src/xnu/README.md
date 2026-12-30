@@ -6,19 +6,19 @@ XNU runs on x86_64 and ARM64 for both single processor and multi-processor confi
 
 ## The XNU Source Tree
 
-* `config` - configurations for exported apis for supported architecture and platform
-* `SETUP` - Basic set of tools used for configuring the kernel, versioning and kextsymbol management.
-* `EXTERNAL_HEADERS` - Headers sourced from other projects to avoid dependency cycles when building. These headers should be regularly synced when source is updated.
-* `libkern` - C++ IOKit library code for handling of drivers and kexts.
-* `libsa` -  kernel bootstrap code for startup
-* `libsyscall` - syscall library interface for userspace programs
-* `libkdd` - source for user library for parsing kernel data like kernel chunked data.
-* `makedefs` - top level rules and defines for kernel build.
-* `osfmk` - Mach kernel based subsystems
-* `pexpert` - Platform specific code like interrupt handling, atomics etc.
-* `security` - Mandatory Access Check policy interfaces and related implementation.
-* `bsd` - BSD subsystems code
-* `tools` - A set of utilities for testing, debugging and profiling kernel.
+- `config` - configurations for exported apis for supported architecture and platform
+- `SETUP` - Basic set of tools used for configuring the kernel, versioning and kextsymbol management.
+- `EXTERNAL_HEADERS` - Headers sourced from other projects to avoid dependency cycles when building. These headers should be regularly synced when source is updated.
+- `libkern` - C++ IOKit library code for handling of drivers and kexts.
+- `libsa` - kernel bootstrap code for startup
+- `libsyscall` - syscall library interface for userspace programs
+- `libkdd` - source for user library for parsing kernel data like kernel chunked data.
+- `makedefs` - top level rules and defines for kernel build.
+- `osfmk` - Mach kernel based subsystems
+- `pexpert` - Platform specific code like interrupt handling, atomics etc.
+- `security` - Mandatory Access Check policy interfaces and related implementation.
+- `bsd` - BSD subsystems code
+- `tools` - A set of utilities for testing, debugging and profiling kernel.
 
 ## How to Build XNU
 
@@ -29,8 +29,9 @@ If you are building XNU outside of Apple's internal development environment, you
 #### Download and Install Xcode
 
 Ensure you have the Xcode installed that is aligned with the OS version you want to build (for example, Xcode 15.4 for MacOS 15.4). Download from:
-* App Store, or
-* https://developer.apple.com/download/all/ (requires Apple Developer account)
+
+- App Store, or
+- https://developer.apple.com/download/all/ (requires Apple Developer account)
 
 To select a specific version of Xcode:
 
@@ -121,9 +122,9 @@ make SDKROOT=<sdkroot> ARCH_CONFIGS=<arch> KERNEL_CONFIGS=<variant>
 
 Where:
 
-* `<sdkroot>`: path to macOS SDK on disk. (defaults to `/`)
-* `<variant>`: can be `debug`, `development`, `release`, `profile` and configures compilation flags and asserts throughout kernel code.
-* `<arch>`: can be valid arch to build for. (E.g. `X86_64`)
+- `<sdkroot>`: path to macOS SDK on disk. (defaults to `/`)
+- `<variant>`: can be `debug`, `development`, `release`, `profile` and configures compilation flags and asserts throughout kernel code.
+- `<arch>`: can be valid arch to build for. (E.g. `X86_64`)
 
 #### For Internal Developers
 
@@ -167,14 +168,14 @@ make SDKROOT=macosx KDKROOT=${KDK} TARGET_CONFIGS="RELEASE ARM64 T8101"
 
 ##### Build Options
 
-* Speed up link: add `BUILD_LTO=0`
-* Build development kernel: replace `RELEASE` with `DEVELOPMENT`
-* Colorful output: add `LOGCOLORS=y`
-* Concise output: add `CONCISE=1`
+- Speed up link: add `BUILD_LTO=0`
+- Build development kernel: replace `RELEASE` with `DEVELOPMENT`
+- Colorful output: add `LOGCOLORS=y`
+- Concise output: add `CONCISE=1`
 
 > Note: By default, the architecture is set to the build machine's architecture, and the default kernel config is set to build for `DEVELOPMENT`.
 
-This will also create a bootable image, kernel.[config],  and a kernel binary
+This will also create a bootable image, kernel.[config], and a kernel binary
 with symbols, kernel.[config].unstripped.
 
 To install the kernel into a DSTROOT, use the `install_kernels` target:
@@ -203,12 +204,11 @@ Remember to replace `DEVELOPMENT` and `ARM64` with the appropriate build and pla
 > EXTRA_CFLAGS='-DKERNEL_STACK_MULTIPLIER=2'
 > ```
 
+- To build with RELEASE kernel configuration
 
-* To build with RELEASE kernel configuration
-
-    ```text
-    make KERNEL_CONFIGS=RELEASE SDKROOT=/path/to/SDK
-    ```
+  ```text
+  make KERNEL_CONFIGS=RELEASE SDKROOT=/path/to/SDK
+  ```
 
 ### Building FAT Kernel Binary
 
@@ -218,18 +218,16 @@ Define architectures in your environment or when running a make command.
 make ARCH_CONFIGS="X86_64" exporthdrs all
 ```
 
-
-
 ### Other Makefile Options
 
-* $ make MAKEJOBS=-j8    # this will use 8 processes during the build. The default is 2x the number of active CPUS.
-* $ make -j8             # the standard command-line option is also accepted
-* $ make -w              # trace recursive make invocations. Useful in combination with VERBOSE=YES
-* $ make BUILD_LTO=0     # build without LLVM Link Time Optimization
-* $ make BOUND_CHECKS=0  # disable -fbound-attributes for this build
-* $ make REMOTEBUILD=user@remotehost # perform build on remote host
-* $ make BUILD_CODE_COVERAGE=1 # build with support for collecting code coverage information
-* $ make SAVE_OPT_RECORD=".*" # save compiler (linker if BUILD_LTO) optimization record, for analysis by a tool like optview
+- $ make MAKEJOBS=-j8 # this will use 8 processes during the build. The default is 2x the number of active CPUS.
+- $ make -j8 # the standard command-line option is also accepted
+- $ make -w # trace recursive make invocations. Useful in combination with VERBOSE=YES
+- $ make BUILD_LTO=0 # build without LLVM Link Time Optimization
+- $ make BOUND_CHECKS=0 # disable -fbound-attributes for this build
+- $ make REMOTEBUILD=user@remotehost # perform build on remote host
+- $ make BUILD_CODE_COVERAGE=1 # build with support for collecting code coverage information
+- $ make SAVE_OPT_RECORD=".*" # save compiler (linker if BUILD_LTO) optimization record, for analysis by a tool like optview
 
 The XNU build system can optionally output color-formatted build output. To enable this, you can either
 set the `XNU_LOGCOLORS` environment variable to `y`, or you can pass `LOGCOLORS=y` to the make command.
@@ -240,7 +238,6 @@ The xnu version is derived from the SDK or KDK by reading the `CFBundleVersion`
 of their `System/Library/Extensions/System.kext/Info.plist` file.
 This can be customized by setting the `RC_DARWIN_KERNEL_VERSION` variable in
 the environment or on the `make` command line.
-
 
 See doc/building/xnu_version.md for more details.
 
@@ -254,29 +251,27 @@ export BUILD_STABS=1
 make
 ```
 
-
 ## Building KernelCaches
 
 To test the xnu kernel, you need to build a kernelcache that links the kexts and
 kernel together into a single bootable image.
 To build a kernelcache you can use the following mechanisms:
 
-* Using automatic kernelcache generation with `kextd`.
+- Using automatic kernelcache generation with `kextd`.
   The kextd daemon keeps watching for changing in `/System/Library/Extensions` directory.
   So you can setup new kernel as
 
-    ```text
-    cp BUILD/obj/DEVELOPMENT/X86_64/kernel.development /System/Library/Kernels/
-    touch /System/Library/Extensions
-    ps -e | grep kextd
-    ```
+  ```text
+  cp BUILD/obj/DEVELOPMENT/X86_64/kernel.development /System/Library/Kernels/
+  touch /System/Library/Extensions
+  ps -e | grep kextd
+  ```
 
-* Manually invoking `kextcache` to build new kernelcache.
+- Manually invoking `kextcache` to build new kernelcache.
 
-    ```text
-    kextcache -q -z -a x86_64 -l -n -c /var/tmp/kernelcache.test -K /var/tmp/kernel.test /System/Library/Extensions
-    ```
-
+  ```text
+  kextcache -q -z -a x86_64 -l -n -c /var/tmp/kernelcache.test -K /var/tmp/kernel.test /System/Library/Extensions
+  ```
 
 ## Booting a KernelCache on a Target machine
 
@@ -288,28 +283,28 @@ Following are the steps to get such a setup:
 1. Create kernel cache using the kextcache command as `/kernelcache.test`
 2. Copy exiting boot configurations to alternate file
 
-    ```sh
-    cp /Library/Preferences/SystemConfiguration/com.apple.Boot.plist /next_boot.plist
-    ```
+   ```sh
+   cp /Library/Preferences/SystemConfiguration/com.apple.Boot.plist /next_boot.plist
+   ```
 
 3. Update the kernelcache and boot-args for your setup
 
-    ```sh
-    plutil -insert "Kernel Cache" -string "kernelcache.test" /next_boot.plist
-    plutil -replace "Kernel Flags" -string "debug=0x144 -v kernelsuffix=test " /next_boot.plist
-    ```
+   ```sh
+   plutil -insert "Kernel Cache" -string "kernelcache.test" /next_boot.plist
+   plutil -replace "Kernel Flags" -string "debug=0x144 -v kernelsuffix=test " /next_boot.plist
+   ```
 
 4. Copy the new config to `/Library/Preferences/SystemConfiguration/`
 
-    ```sh
-    cp /next_boot.plist /Library/Preferences/SystemConfiguration/boot.plist
-    ```
+   ```sh
+   cp /next_boot.plist /Library/Preferences/SystemConfiguration/boot.plist
+   ```
 
 5. Bless the volume with new configs.
 
-    ```text
-    sudo -n bless  --mount / --setBoot --nextonly --options "config=boot"
-    ```
+   ```text
+   sudo -n bless  --mount / --setBoot --nextonly --options "config=boot"
+   ```
 
    The `--nextonly` flag specifies that use the `boot.plist` configs only for one boot.
    So if the kernel panic's you can easily power reboot and recover back to original kernel.
@@ -376,11 +371,12 @@ sudo nvram boot-args="kcsuffix=development wlan.skywalk.enable=0"
 ##### 6. Reboot!
 
 **Important Notes:**
-* Due to missing network (Skywalk) and power management (XCPM) functionality, some features like sleep/wake will not work
-* If your machine becomes un-bootable, boot into Recovery Mode (hold Option during boot, then press Cmd-R) and set `nvram boot-args="kcsuffix=release"`
-* The filenames are important - the booter loads `BootKernelExtensions.kc[.suffix]`, and kernelmanagerd mmaps the corresponding `SystemKernelExtensions.kc[.suffix]`
-* The boot and system KCs must be generated together (system KC links against boot KC). Mis-matched KCs will cause a panic
-* For serial output during boot, add boot-args: `serial=3 -v`
+
+- Due to missing network (Skywalk) and power management (XCPM) functionality, some features like sleep/wake will not work
+- If your machine becomes un-bootable, boot into Recovery Mode (hold Option during boot, then press Cmd-R) and set `nvram boot-args="kcsuffix=release"`
+- The filenames are important - the booter loads `BootKernelExtensions.kc[.suffix]`, and kernelmanagerd mmaps the corresponding `SystemKernelExtensions.kc[.suffix]`
+- The boot and system KCs must be generated together (system KC links against boot KC). Mis-matched KCs will cause a panic
+- For serial output during boot, add boot-args: `serial=3 -v`
 
 #### Apple Silicon Mac: Install and Run
 
@@ -401,10 +397,11 @@ kmutil create -a arm64e -z -V development -n boot \
 ```
 
 **Notes:**
-* This command uses a nested `kmutil inspect` to gather the list of drivers in your current KC
-* The `grep` command filters out the SEP hibernation driver (won't link with open source kernel)
-* The KC filename doesn't matter on Apple silicon (unlike Intel). Here it's called `OpenSource.kc`
-* Replace `-V development` with `-V release` if you built the release kernel (keep `-V release` in the inner `kmutil inspect`)
+
+- This command uses a nested `kmutil inspect` to gather the list of drivers in your current KC
+- The `grep` command filters out the SEP hibernation driver (won't link with open source kernel)
+- The KC filename doesn't matter on Apple silicon (unlike Intel). Here it's called `OpenSource.kc`
+- Replace `-V development` with `-V release` if you built the release kernel (keep `-V release` in the inner `kmutil inspect`)
 
 ##### 2. Boot into Recovery Mode
 
@@ -453,14 +450,14 @@ kmutil configure-boot -v /Volumes/Macintosh\ HD -c BUILD/OpenSource.kc
 ##### 7. Reboot!
 
 **Important Notes:**
-* Due to missing functionality, hibernate and Rosetta (x86_64 apps) will not work
-* You do not need to disable the Authenticated Root Volume to boot a custom kernel on Apple silicon
-* If un-bootable, boot into Recovery Mode and upgrade Security to "Reduced Security" or "Full Security"
-* Boot-args to control which kernel/KC boots do not work on Apple silicon
-* Booting a new kernel/KC always requires Recovery Mode and `kmutil configure-boot`
-* Security settings only need to be changed the first time you boot a custom KC
-* **CAVEAT:** `kmutil configure-boot` only works on the first macOS volume. If you have multiple bootable volumes, you can only boot a custom kernel on the first installation
 
+- Due to missing functionality, hibernate and Rosetta (x86_64 apps) will not work
+- You do not need to disable the Authenticated Root Volume to boot a custom kernel on Apple silicon
+- If un-bootable, boot into Recovery Mode and upgrade Security to "Reduced Security" or "Full Security"
+- Boot-args to control which kernel/KC boots do not work on Apple silicon
+- Booting a new kernel/KC always requires Recovery Mode and `kmutil configure-boot`
+- Security settings only need to be changed the first time you boot a custom KC
+- **CAVEAT:** `kmutil configure-boot` only works on the first macOS volume. If you have multiple bootable volumes, you can only boot a custom kernel on the first installation
 
 ## Creating tags and cscope
 
@@ -551,91 +548,91 @@ should be installed for all architectures, then you should use a
 machine-independent install list (e.g. `INSTALL_MI_LIST`).
 
 If the install list that you are interested does not exist, create it
-by adding the appropriate file lists.  The default install lists, its
+by adding the appropriate file lists. The default install lists, its
 member file lists and their default location are described below -
 
 a. `INSTALL_MI_LIST`, `INSTALL_MODULEMAP_MI_LIST` : Installs header and module map
-    files to a location that is available to everyone in user level.
-    Locations -
-        $(DSTROOT)/usr/include
-    Definition -
-        INSTALL_MI_LIST = ${DATAFILES}
-        INSTALL_MODULEMAP_MI_LIST = ${MODULEMAPFILES}
+files to a location that is available to everyone in user level.
+Locations -
+$(DSTROOT)/usr/include
+Definition -
+INSTALL_MI_LIST = ${DATAFILES}
+INSTALL_MODULEMAP_MI_LIST = ${MODULEMAPFILES}
 
 b. `INSTALL_DRIVERKIT_MI_LIST` : Installs header file to a location that is
-    available to DriverKit userspace drivers.
-    Locations -
-        $(DSTROOT)/System/DriverKit/usr/include
-    Definition -
-        INSTALL_DRIVERKIT_MI_LIST = ${DRIVERKIT_DATAFILES}
+available to DriverKit userspace drivers.
+Locations -
+$(DSTROOT)/System/DriverKit/usr/include
+Definition -
+INSTALL_DRIVERKIT_MI_LIST = ${DRIVERKIT_DATAFILES}
 
-c.  `INSTALL_MI_LCL_LIST`, `INSTALL_MODULEMAP_MI_LCL_LIST` : Installs header and
-    module map files to a location that is available for Apple internal in user level.
-    Locations -
-        $(DSTROOT)/usr/local/include
-    Definition -
-        INSTALL_MI_LCL_LIST =
-        INSTALL_MODULEMAP_MI_LCL_LIST = ${PRIVATE_MODULEMAPFILES}
+c. `INSTALL_MI_LCL_LIST`, `INSTALL_MODULEMAP_MI_LCL_LIST` : Installs header and
+module map files to a location that is available for Apple internal in user level.
+Locations -
+$(DSTROOT)/usr/local/include
+Definition -
+INSTALL_MI_LCL_LIST =
+INSTALL_MODULEMAP_MI_LCL_LIST = ${PRIVATE_MODULEMAPFILES}
 
 d. `INSTALL_IF_MI_LIST` : Installs header file to location that is available
-    to everyone for IOKit userspace clients.
-    Locations -
-        $(DSTROOT)/System/Library/Frameworks/IOKit.framework/Headers
-    Definition -
-        INSTALL_IF_MI_LIST = ${DATAFILES}
+to everyone for IOKit userspace clients.
+Locations -
+$(DSTROOT)/System/Library/Frameworks/IOKit.framework/Headers
+Definition -
+INSTALL_IF_MI_LIST = ${DATAFILES}
 
 e. `INSTALL_IF_MI_LCL_LIST` : Installs header file to location that is
-    available to Apple internal for IOKit userspace clients.
-    Locations -
-        $(DSTROOT)/System/Library/Frameworks/IOKit.framework/PrivateHeaders
-    Definition -
-        INSTALL_IF_MI_LCL_LIST = ${DATAFILES} ${PRIVATE_DATAFILES}
+available to Apple internal for IOKit userspace clients.
+Locations -
+$(DSTROOT)/System/Library/Frameworks/IOKit.framework/PrivateHeaders
+Definition -
+INSTALL_IF_MI_LCL_LIST = ${DATAFILES} ${PRIVATE_DATAFILES}
 
-f.  `INSTALL_SF_MI_LCL_LIST` : Installs header file to a location that is available
-    for Apple internal in user level.
-    Locations -
-        $(DSTROOT)/System/Library/Frameworks/System.framework/PrivateHeaders
-    Definition -
-        INSTALL_SF_MI_LCL_LIST = ${DATAFILES} ${PRIVATE_DATAFILES}
+f. `INSTALL_SF_MI_LCL_LIST` : Installs header file to a location that is available
+for Apple internal in user level.
+Locations -
+$(DSTROOT)/System/Library/Frameworks/System.framework/PrivateHeaders
+Definition -
+INSTALL_SF_MI_LCL_LIST = ${DATAFILES} ${PRIVATE_DATAFILES}
 
 g. `INSTALL_KF_MI_LIST` : Installs header file to location that is available
-    to everyone for kernel extensions.
-    Locations -
-        $(DSTROOT)/System/Library/Frameworks/Kernel.framework/Headers
-    Definition -
-        INSTALL_KF_MI_LIST = ${KERNELFILES}
+to everyone for kernel extensions.
+Locations -
+$(DSTROOT)/System/Library/Frameworks/Kernel.framework/Headers
+Definition -
+INSTALL_KF_MI_LIST = ${KERNELFILES}
 
 h. `INSTALL_KF_MI_LCL_LIST` : Installs header file to location that is
-    available for Apple internal for kernel extensions.
-    Locations -
-        $(DSTROOT)/System/Library/Frameworks/Kernel.framework/PrivateHeaders
-    Definition -
-        INSTALL_KF_MI_LCL_LIST = ${KERNELFILES} ${PRIVATE_KERNELFILES}
+available for Apple internal for kernel extensions.
+Locations -
+$(DSTROOT)/System/Library/Frameworks/Kernel.framework/PrivateHeaders
+Definition -
+INSTALL_KF_MI_LCL_LIST = ${KERNELFILES} ${PRIVATE_KERNELFILES}
 
 i. `EXPORT_MI_LIST` : Exports header file to all of xnu (bsd/, osfmk/, etc.)
-    for compilation only. Does not install anything into the SDK.
-    Definition -
-        EXPORT_MI_LIST = ${KERNELFILES} ${PRIVATE_KERNELFILES}
+for compilation only. Does not install anything into the SDK.
+Definition -
+EXPORT_MI_LIST = ${KERNELFILES} ${PRIVATE_KERNELFILES}
 
 j. `INSTALL_KF_LIBCXX_MI_LIST` : Installs header file for in-kernel libc++ support.
-    Locations -
-        $(DSTROOT)/System/Library/Frameworks/Kernel.framework/PrivateHeaders/kernel_sdkroot
-    Definition -
-        INSTALL_KF_LIBCXX_MI_LIST = ${LIBCXX_DATAFILES}
+Locations -
+$(DSTROOT)/System/Library/Frameworks/Kernel.framework/PrivateHeaders/kernel_sdkroot
+Definition -
+INSTALL_KF_LIBCXX_MI_LIST = ${LIBCXX_DATAFILES}
 
 k. `INSTALL_EXCLAVEKIT_MI_LIST` : Installs header file to location that is
-    available for Apple internal for ExclaveKit.
-    Locations -
-        $(DSTROOT)/System/ExclaveKit/usr/include
-    Definition -
-        INSTALL_EXCLAVEKIT_MI_LIST = ${EXCLAVEKIT_DATAFILES}
+available for Apple internal for ExclaveKit.
+Locations -
+$(DSTROOT)/System/ExclaveKit/usr/include
+Definition -
+INSTALL_EXCLAVEKIT_MI_LIST = ${EXCLAVEKIT_DATAFILES}
 
 l. `INSTALL_EXCLAVECORE_MI_LIST` : Installs header file to location that is
-    available for Apple internal for ExclaveCore.
-    Locations -
-        $(DSTROOT)/System/ExclaveCore/usr/include
-    Definition -
-        INSTALL_EXCLAVECORE_MI_LIST = ${EXCLAVECORE_DATAFILES}
+available for Apple internal for ExclaveCore.
+Locations -
+$(DSTROOT)/System/ExclaveCore/usr/include
+Definition -
+INSTALL_EXCLAVECORE_MI_LIST = ${EXCLAVECORE_DATAFILES}
 
 If you want to install the header file in a sub-directory of the paths
 described in (1), specify the directory name using two variables
@@ -654,56 +651,57 @@ INSTALL_MODULEMAP_MI_DIR = dirname
 ```
 
 A single header file can exist at different locations using the steps
-mentioned above.  However it might not be desirable to make all the code
-in the header file available at all the locations.  For example, you
+mentioned above. However it might not be desirable to make all the code
+in the header file available at all the locations. For example, you
 want to export a function only to kernel level but not user level.
 
- You can use C language's pre-processor directive (#ifdef, #endif, #ifndef)
- to control the text generated before a header file is installed.  The kernel
- only includes the code if the conditional macro is TRUE and strips out
- code for FALSE conditions from the header file.
+You can use C language's pre-processor directive (#ifdef, #endif, #ifndef)
+to control the text generated before a header file is installed. The kernel
+only includes the code if the conditional macro is TRUE and strips out
+code for FALSE conditions from the header file.
 
- Some pre-defined macros and their descriptions are -
+Some pre-defined macros and their descriptions are -
 
 1. `PRIVATE` : If defined, enclosed definitions are considered System
-Private Interfaces. These are visible within xnu and
-exposed in user/kernel headers installed within the AppleInternal
-"PrivateHeaders" sections of the System and Kernel frameworks.
+   Private Interfaces. These are visible within xnu and
+   exposed in user/kernel headers installed within the AppleInternal
+   "PrivateHeaders" sections of the System and Kernel frameworks.
 2. `KERNEL_PRIVATE` : If defined, enclosed code is available to all of xnu
-kernel and Apple internal kernel extensions and omitted from user
-headers.
+   kernel and Apple internal kernel extensions and omitted from user
+   headers.
 3. `BSD_KERNEL_PRIVATE` : If defined, enclosed code is visible exclusively
-within the xnu/bsd module.
+   within the xnu/bsd module.
 4. `MACH_KERNEL_PRIVATE`: If defined, enclosed code is visible exclusively
-within the xnu/osfmk module.
+   within the xnu/osfmk module.
 5. `XNU_KERNEL_PRIVATE`: If defined, enclosed code is visible exclusively
-within xnu.
-6. `KERNEL` :  If defined, enclosed code is available within xnu and kernel
-    extensions and is not visible in user level header files.  Only the
-    header files installed in following paths will have the code -
+   within xnu.
+6. `KERNEL` : If defined, enclosed code is available within xnu and kernel
+   extensions and is not visible in user level header files. Only the
+   header files installed in following paths will have the code -
 
-    ```text
-    $(DSTROOT)/System/Library/Frameworks/Kernel.framework/Headers
-    $(DSTROOT)/System/Library/Frameworks/Kernel.framework/PrivateHeaders
-    ```
+   ```text
+   $(DSTROOT)/System/Library/Frameworks/Kernel.framework/Headers
+   $(DSTROOT)/System/Library/Frameworks/Kernel.framework/PrivateHeaders
+   ```
 
 7. `DRIVERKIT`: If defined, enclosed code is visible exclusively in the
-DriverKit SDK headers used by userspace drivers.
+   DriverKit SDK headers used by userspace drivers.
 8. `EXCLAVEKIT`: If defined, enclosed code is visible exclusively in the
-ExclaveKit SDK headers.
+   ExclaveKit SDK headers.
 9. `EXCLAVECORE`: If defined, enclosed code is visible exclusively in the
-ExclaveCore SDK headers.
+   ExclaveCore SDK headers.
 10. `MODULES_SUPPORTED` If defined, enclosed code is visible exclusively
-in locations that support modules/Swift (i.e. not System or Kernel frameworks).
+    in locations that support modules/Swift (i.e. not System or Kernel frameworks).
 
 ## VM header file name convention
-The VM headers follow the following naming conventions:
-* `*_internal.h` headers contain components of the VM subsystem only for use by VM code.
-* `*_xnu.h` headers contain components of the VM subsystem only for use by other xnu code.
-* `*.h` headers contain components of the VM subsystem exported to kexts.
-* `vm_iokit.h` header contains components of the VM subsystem exported to the iokit subsystem.
-* `vm_ubc.h` header contains components of the VM subsystem exported to the ubc subsystem.
 
+The VM headers follow the following naming conventions:
+
+- `*_internal.h` headers contain components of the VM subsystem only for use by VM code.
+- `*_xnu.h` headers contain components of the VM subsystem only for use by other xnu code.
+- `*.h` headers contain components of the VM subsystem exported to kexts.
+- `vm_iokit.h` header contains components of the VM subsystem exported to the iokit subsystem.
+- `vm_ubc.h` header contains components of the VM subsystem exported to the ubc subsystem.
 
 ## Module map file name convention
 
@@ -722,36 +720,35 @@ module map files that are sourced from `usr/include/module.modulemap` and
 module map files are as follows.
 
 a. Ideally the module map file covers an entire directory. A module map
-    file covering `usr/include/a/b/c` would be named `a_b_c.modulemap`.
-    `usr/local/include/a/b/c` would be `a_b_c_private.modulemap`.
+file covering `usr/include/a/b/c` would be named `a_b_c.modulemap`.
+`usr/local/include/a/b/c` would be `a_b_c_private.modulemap`.
 b. Some headers are special and require their own module. In that case,
-    the module map file would be named after the module it defines.
-    A module map file defining the module `One.Two.Three` would be named
-    `one_two_three.modulemap`.
+the module map file would be named after the module it defines.
+A module map file defining the module `One.Two.Three` would be named
+`one_two_three.modulemap`.
 
 ## Conditional Compilation
 
 `xnu` offers the following mechanisms for conditionally compiling code:
 
-1. *CPU Characteristics* If the code you are guarding has specific
-    characterstics that will vary only based on the CPU architecture being
-    targeted, use this option. Prefer checking for features of the
-    architecture (e.g. `__LP64__`, `__LITTLE_ENDIAN__`, etc.).
-2. *New Features* If the code you are guarding, when taken together,
-    implements a feature, you should define a new feature in `config/MASTER`
-    and use the resulting `CONFIG` preprocessor token (e.g. for a feature
-    named `config_virtual_memory`, check for `#if CONFIG_VIRTUAL_MEMORY`).
-    This practice ensures that existing features may be brought to other
-    platforms by simply changing a feature switch.
-3. *Existing Features* You can use existing features if your code is
-    strongly tied to them (e.g. use `SECURE_KERNEL` if your code implements
-    new functionality that is exclusively relevant to the trusted kernel and
-    updates the definition/understanding of what being a trusted kernel means).
+1. _CPU Characteristics_ If the code you are guarding has specific
+   characterstics that will vary only based on the CPU architecture being
+   targeted, use this option. Prefer checking for features of the
+   architecture (e.g. `__LP64__`, `__LITTLE_ENDIAN__`, etc.).
+2. _New Features_ If the code you are guarding, when taken together,
+   implements a feature, you should define a new feature in `config/MASTER`
+   and use the resulting `CONFIG` preprocessor token (e.g. for a feature
+   named `config_virtual_memory`, check for `#if CONFIG_VIRTUAL_MEMORY`).
+   This practice ensures that existing features may be brought to other
+   platforms by simply changing a feature switch.
+3. _Existing Features_ You can use existing features if your code is
+   strongly tied to them (e.g. use `SECURE_KERNEL` if your code implements
+   new functionality that is exclusively relevant to the trusted kernel and
+   updates the definition/understanding of what being a trusted kernel means).
 
 It is recommended that you avoid compiling based on the target platform. `xnu`
 does not define the platform macros from `TargetConditionals.h`
 (`TARGET_OS_OSX`, `TARGET_OS_IOS`, etc.).
-
 
 ## Debugging XNU
 
@@ -781,40 +778,49 @@ See the README in that directory for their usage, or use the built-in LLDB help 
 (lldb) help showcurrentstacks
 ```
 
-
 ## Platform to Mac Model Mappings
 
 ### T6000
-* Mac13,1 Mac13,2
-* MacBookPro18,1 MacBookPro18,2 MacBookPro18,3 MacBookPro18,4
-* Macmini10,1
+
+- Mac13,1 Mac13,2
+- MacBookPro18,1 MacBookPro18,2 MacBookPro18,3 MacBookPro18,4
+- Macmini10,1
 
 ### T6020
-* Mac14,5 Mac14,6 Mac14,8 Mac14,9 Mac14,10 Mac14,12 Mac14,13 Mac14,14
+
+- Mac14,5 Mac14,6 Mac14,8 Mac14,9 Mac14,10 Mac14,12 Mac14,13 Mac14,14
 
 ### T6030
-* Mac15,6 Mac15,7
+
+- Mac15,6 Mac15,7
 
 ### T6031
-* Mac15,8 Mac15,9 Mac15,10 Mac15,11 Mac15,14
+
+- Mac15,8 Mac15,9 Mac15,10 Mac15,11 Mac15,14
 
 ### T6041
-* Mac16,5 Mac16,6 Mac16,7 Mac16,8 Mac16,9 Mac16,11
+
+- Mac16,5 Mac16,6 Mac16,7 Mac16,8 Mac16,9 Mac16,11
 
 ### T8103
-* iMac21,1 iMac21,2
-* MacBookAir10,1
-* MacBookPro17,1
-* Macmini9,1
+
+- iMac21,1 iMac21,2
+- MacBookAir10,1
+- MacBookPro17,1
+- Macmini9,1
 
 ### T8112
-* Mac14,2 Mac14,3 Mac14,7 Mac14,15
+
+- Mac14,2 Mac14,3 Mac14,7 Mac14,15
 
 ### T8122
-* Mac15,3 Mac15,4 Mac15,5 Mac15,12 Mac15,13
+
+- Mac15,3 Mac15,4 Mac15,5 Mac15,12 Mac15,13
 
 ### T8132
-* Mac16,1 Mac16,2 Mac16,3 Mac16,10 Mac16,12 Mac16,13
+
+- Mac16,1 Mac16,2 Mac16,3 Mac16,10 Mac16,12 Mac16,13
 
 ### T8142
-* Mac17,2 Mac17,3 Mac17,4
+
+- Mac17,2 Mac17,3 Mac17,4

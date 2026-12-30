@@ -174,7 +174,7 @@ static const char *getDextUniqueIDCString(OSData *dextUniqueID, unsigned int *si
 #define VM_MAPPED_KEXTS 1
 #define KASLR_KEXT_DEBUG 0
 #define KASLR_IOREG_DEBUG 0
-#elif __arm__ || __arm64__
+#elif __arm__ || __arm64__ || __wasm__
 #define VM_MAPPED_KEXTS 0
 #define KASLR_KEXT_DEBUG 0
 #else
@@ -1267,6 +1267,8 @@ OSKext::removeKextBootstrap(void)
 		bzero((void *)seg_klddata->vmaddr, seg_klddata->vmsize);
 		ml_static_mfree(seg_klddata->vmaddr, seg_klddata->vmsize);
 	}
+#elif __wasm__
+	/* the wasm kernel image has no separate KLD segments to free */
 #else
 #error arch
 #endif
@@ -5798,6 +5800,8 @@ out_locked:
 
 #elif defined (__arm64__)
 #define ARCHNAME "arm64"
+#elif defined (__wasm__)
+#define ARCHNAME "wasm"
 #else
 #error architecture not supported
 #endif
@@ -7902,7 +7906,8 @@ OSKext::unregisterWithDTrace(void)
 * called only by loadExecutable()
 *********************************************************************/
 #if !VM_MAPPED_KEXTS
-#if defined(__arm__) || defined(__arm64__)
+#if defined(__arm__) || defined(__arm64__) || defined(__wasm__)
+
 static inline kern_return_t
 OSKext_protect(
 	kernel_mach_header_t *kext_mh,

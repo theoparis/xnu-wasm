@@ -502,9 +502,36 @@ public:
 		}
 	}
 
+#elif defined(__wasm__)
+
+// WebAssembly uses the ARM variant of the Itanium member-pointer ABI:
+// the "virtual" flag is the low bit of the adjustment, and a virtual
+// member pointer holds the vtable offset of the slot.
+
+	static inline _ptf_t
+	_ptmf2ptf(const OSMetaClassBase *self, void (OSMetaClassBase::*func)(void))
+	{
+		union {
+			void (OSMetaClassBase::*fIn)(void);
+			struct {
+				uintptr_t ptr;
+				ptrdiff_t adj;
+			} m;
+		} map;
+
+		map.fIn = func;
+		if (map.m.adj & 1) {
+			const char *obj = (const char *)self + (map.m.adj >> 1);
+			uintptr_t vtable = *(const uintptr_t *)obj;
+			return *(const _ptf_t *)(vtable + map.m.ptr);
+		}
+		return (_ptf_t)map.m.ptr;
+	}
+
 #else
 #error Unknown architecture.
 #endif /* __arm__ */
+
 
 
 /*!

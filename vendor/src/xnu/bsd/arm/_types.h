@@ -4,7 +4,7 @@
 #ifndef _BSD_ARM__TYPES_H_
 #define _BSD_ARM__TYPES_H_
 
-#if defined (__arm__) || defined (__arm64__)
+#if defined (__arm__) || (defined(__arm64__) || defined(__wasm__))
 
 #if defined(KERNEL)
 #ifdef XNU_KERNEL_PRIVATE

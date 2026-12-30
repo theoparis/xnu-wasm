@@ -32,6 +32,8 @@
 #include "i386/setjmp.h"
 #elif defined (__arm__) || defined (__arm64__)
 #include "arm/setjmp.h"
+#elif defined (__wasm__)
+#include "wasm/setjmp.h"
 #else
 #error architecture not supported
 #endif

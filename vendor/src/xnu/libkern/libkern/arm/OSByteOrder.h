@@ -29,7 +29,7 @@
 #ifndef _OS_OSBYTEORDERARM_H
 #define _OS_OSBYTEORDERARM_H
 
-#if defined (__arm__) || defined(__arm64__)
+#if defined (__arm__) || (defined(__arm64__) || defined(__wasm__))
 
 #include <stdint.h>
 #include <libkern/arm/_OSByteOrder.h>

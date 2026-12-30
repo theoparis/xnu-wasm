@@ -842,28 +842,39 @@ __BEGIN_DECLS
 #define __STARTUP_SET_FUNC_NAME(name)
 #endif
 
-#define __STARTUP1(name_v, line, subsystem_v, rank_v, func_v, a, b) \
-	__PLACE_IN_SECTION(STARTUP_HOOK_SEGMENT "," STARTUP_HOOK_SECTION) \
+#if defined(__wasm__)
+/* wasm traps on a call through a mismatched type: remember (void) callbacks */
+#define __STARTUP_SET_NOARG(v) .noarg = v,
+#else
+#define __STARTUP_SET_NOARG(v)
+#endif
+
+#define __STARTUP1(name_v, line, subsystem_v, rank_v, func_v, a, b, noarg_v) \
+	__PLACE_IN_SECTION(__XNU_SEGSECT(STARTUP_HOOK_SEGMENT, STARTUP_HOOK_SECTION)) \
 	static const struct startup_entry \
 	__startup_ ## subsystem_v ## _entry_ ## name_v ## _ ## line = { \
 	    .subsystem = STARTUP_SUB_ ## subsystem_v, \
 	    .rank = rank_v, \
 	        .func = __STARTUP_FUNC_CAST(func_v, a),  \
 	        .arg = b, \
+	    __STARTUP_SET_NOARG(noarg_v) \
 	    __STARTUP_SET_FUNC_NAME(name_v) \
 	}
 
 #define __STARTUP(name, line, subsystem, rank, func) \
-	__STARTUP1(name, line, subsystem, rank, func, , NULL)
+	__STARTUP1(name, line, subsystem, rank, func, , NULL, 1)
 
 #define __STARTUP_ARG(name, line, subsystem, rank, func, arg) \
-	__STARTUP1(name, line, subsystem, rank, func, arg, arg)
+	__STARTUP1(name, line, subsystem, rank, func, arg, arg, 0)
 
 struct startup_entry {
 	startup_subsystem_id_t subsystem;
 	startup_rank_t         rank;
 	void                 (*func)(const void *);
 	const void            *arg;
+#if defined(__wasm__)
+	uint8_t                noarg;           /* func is void (*)(void) */
+#endif
 #ifdef __BUILDING_XNU_LIB_UNITTEST__
 	const char            *func_name;
 #endif

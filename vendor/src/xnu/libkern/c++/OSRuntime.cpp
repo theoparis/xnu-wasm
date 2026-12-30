@@ -435,6 +435,17 @@ OSRuntimeSignStructorsInFileset(
 
 /*********************************************************************
 *********************************************************************/
+#if defined(__wasm__)
+/*
+ * wasm: the kernel's static constructors are not in a __mod_init_func
+ * section of a Mach-O header but behind wasm-ld's __wasm_call_ctors.
+ * Calling it here (and nowhere else) also keeps wasm-ld from running them
+ * before _start, long before zalloc works.
+ */
+extern "C" void __wasm_call_ctors(void);
+extern "C" void iokit_post_constructor_init(void);
+#endif
+
 kern_return_t
 OSRuntimeInitializeCPP(
 	OSKext                   * theKext)
@@ -486,6 +497,14 @@ OSRuntimeInitializeCPP(
 	}
 
 	/* NO GOTO PAST HERE. */
+
+#if defined(__wasm__)
+	if (!theKext) {
+		__wasm_call_ctors();
+		/* libsa/lastkernelconstructor.c: the kernel's last constructor */
+		iokit_post_constructor_init();
+	}
+#endif
 
 	/* Scan the header for all constructor sections, in any
 	 * segment, and invoke the constructors within those sections.

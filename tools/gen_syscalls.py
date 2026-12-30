@@ -2,11 +2,14 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 # Copyright (C) 2026 xnu-wasm contributors
 """Generate kernel/xnu_syscalls.zig from XNU's bsd/kern/syscalls.master."""
+
 import re
 import sys
 from pathlib import Path
 
-master = Path(sys.argv[1] if len(sys.argv) > 1 else "vendor/src/xnu/bsd/kern/syscalls.master")
+master = Path(
+    sys.argv[1] if len(sys.argv) > 1 else "vendor/src/xnu/bsd/kern/syscalls.master"
+)
 out = Path(sys.argv[2] if len(sys.argv) > 2 else "src/xnu_syscalls.zig")
 pat = re.compile(r"^(\d+)\s+AUE_\w+\s+ALL\s+\{\s*[^;{]*?\b([A-Za-z_]\w*)\s*\(")
 

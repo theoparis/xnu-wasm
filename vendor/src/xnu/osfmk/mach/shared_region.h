@@ -122,7 +122,8 @@
 #define SHARED_REGION_NESTING_SIZE              SHARED_REGION_NESTING_SIZE_ARM64_32
 #define SHARED_REGION_NESTING_MIN               SHARED_REGION_NESTING_MIN_ARM64_32
 #define SHARED_REGION_NESTING_MAX               SHARED_REGION_NESTING_MAX_ARM64_32
-#elif defined(__arm64__) && defined(__LP64__)
+#elif (defined(__arm64__) || defined(__wasm__)) && defined(__LP64__)
+/* wasm: user space is arm64 */
 #define SHARED_REGION_BASE                      SHARED_REGION_BASE_ARM64
 #define SHARED_REGION_SIZE                      SHARED_REGION_SIZE_ARM64
 #define SHARED_REGION_NESTING_BASE              SHARED_REGION_NESTING_BASE_ARM64

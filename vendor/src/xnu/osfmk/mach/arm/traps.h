@@ -29,7 +29,7 @@
 #ifndef _MACH_ARM_TRAPS_H_
 #define _MACH_ARM_TRAPS_H_
 
-#if defined (__arm__) || defined (__arm64__)
+#if defined (__arm__) || (defined(__arm64__) || defined(__wasm__))
 
 #pragma once
 

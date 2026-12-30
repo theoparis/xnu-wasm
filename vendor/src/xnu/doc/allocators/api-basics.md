@@ -16,7 +16,6 @@ allocator implemented as a collection of zones of fixed size, and overflowing to
 `kmem_alloc` for allocations larger than a few pages (32KB when this
 document was being written but this is subject to change/tuning in the future).
 
-
 The Core Kernel allocators rely on the following headers:
 
 - `<kern/zalloc.h>` and `<kern/kalloc.h>` for its API surface, which most
@@ -62,8 +61,8 @@ Other important flags:
   often more efficient than calling bzero as the allocator tends to maintain
   freed memory as zeroed in the first place,
 - `Z_NOFAIL` if the caller knows the allocation can't fail: allocations that are
-   made with `Z_WAITOK` from regular (non exhaustible) zones, or from `kalloc*`
-   interfaces with a size smaller than `KALLOC_SAFE_ALLOC_SIZE`,
+  made with `Z_WAITOK` from regular (non exhaustible) zones, or from `kalloc*`
+  interfaces with a size smaller than `KALLOC_SAFE_ALLOC_SIZE`,
   will never fail (the kernel will instead panic if no memory can be found).
   `Z_NOFAIL` can be used to denote that the caller knows about this.
   If `Z_NOFAIL` is incorrectly used, then the zone allocator will panic at runtime.
@@ -88,7 +87,6 @@ used when making a zone:
 
 In the vast majority of cases however, using `kalloc_type` (or `IOMallocType`)
 is preferred.
-
 
 ## The Typed allocator
 
@@ -368,6 +366,7 @@ from the class they are applied to.
 However, if those must be used, you can add adopt the typed
 allocators on your class by using the appropriate variant
 which explicitly implements the support for array operators:
+
 - `IOTypedOperatorsMixinSupportingArrayOperators`
 - `IOOverrideTypedOperatorsSupportingArrayOperators`
 - `IO{Declare, Define}TypedOperatorsSupportingArrayOperators`
@@ -390,4 +389,3 @@ purpose as its backing store should not contain kernel pointers.
 wrapping a structure of type `T`. For each unique `T` being used, the
 `OSValueObject<T>` must be instantiated in a module of your kernel extension,
 using `OSDefineValueObjectForDependentType(T);`.
-

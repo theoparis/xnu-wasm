@@ -2593,7 +2593,7 @@ uint64_t secluded_shutoff_headroom = 150 * 1024 * 1024; /* original value from N
 #endif /* CONFIG_SECLUDED_MEMORY */
 
 
-#if defined(__arm64__)
+#if defined(__arm64__) || defined(__wasm__)
 extern void patch_low_glo_vm_page_info(void *, void *, uint32_t);
 #endif
 
@@ -7801,6 +7801,116 @@ vm_page_relocate(
 	/* we're done here */
 	return KERN_SUCCESS;
 }
+
+#if __wasm__
+/*
+ * The wasm kernel has no MMU of its own: a kernel virtual address is the
+ * physical address of the page behind it.  Give the caller the canonical
+ * page for physical page @pnum, the one behind kernel address ptoa(pnum):
+ * take it off the free queues, or move its current owner's contents to
+ * another page (vm_page_relocate()).  @spare, a page the caller grabbed
+ * already, goes back to the free queues.  The kernel's own pages never
+ * collide here (each kernel address has one owner), only user and file
+ * pages, which can move unless wired.  Returns a page in the state
+ * vm_page_grab() leaves one in.
+ */
+/*
+ * Take m out of a CPU's cache of free pages (vm_page_grab()'s magazine or
+ * its zero-filled page).  The free page lock is held; wasm has one CPU, so
+ * nothing else walks these lists meanwhile.
+ */
+static bool
+vm_page_claim_from_cpu_cache(vm_page_t m)
+{
+	bool found = false;
+
+	disable_preemption();
+	percpu_foreach(vmp_pcpu, vm_page_pcpu) {
+		if (vmp_pcpu->free_zero_page == m) {
+			vmp_pcpu->free_zero_page = VM_PAGE_NULL;
+			found = true;
+		} else {
+			for (vm_page_t *pp = &vmp_pcpu->free_pages; *pp; pp = &NEXT_PAGE(*pp)) {
+				if (*pp == m) {
+					*pp = NEXT_PAGE(m);
+					found = true;
+					break;
+				}
+			}
+		}
+		if (found) {
+			counter_dec_preemption_disabled(&vm_cpu_free_count);
+			break;
+		}
+	}
+	enable_preemption();
+	if (found) {
+		VM_PAGE_ZERO_PAGEQ_ENTRY(m);
+		vm_page_grab_finalize(VM_PAGE_GRAB_OPTIONS_NONE, m);
+	}
+	return found;
+}
+
+vm_page_t
+vm_page_claim_identity(ppnum_t pnum, vm_page_t spare)
+{
+	vm_page_t   m = vm_page_find_canonical(pnum);
+	kern_return_t kr;
+
+	if (m == VM_PAGE_NULL) {
+		panic("vm_page_claim_identity: no page for pnum 0x%x", pnum);
+	}
+	if (m == spare) {
+		return m;
+	}
+	for (int tries = 0;; tries++) {
+		vm_page_lock_queues();
+		vm_free_page_lock();
+		if (m->vmp_q_state == VM_PAGE_ON_FREE_Q) {
+			vm_page_free_queue_steal(VM_PAGE_GRAB_OPTIONS_NONE, m);
+			vm_free_page_unlock();
+			vm_page_unlock_queues();
+			break;
+		}
+		if (m->vmp_q_state == VM_PAGE_ON_FREE_LOCAL_Q &&
+		    vm_page_claim_from_cpu_cache(m)) {
+			vm_free_page_unlock();
+			vm_page_unlock_queues();
+			break;
+		}
+		vm_free_page_unlock();
+
+		vm_object_t object = VM_PAGE_OBJECT(m);
+		if (object != VM_OBJECT_NULL && vm_object_lock_try(object)) {
+			kr = vm_page_relocate(m, NULL, VM_RELOCATE_REASON_CONTIGUOUS, NULL);
+			vm_object_unlock(object);
+			if (kr == KERN_SUCCESS) {
+				VM_PAGE_ZERO_PAGEQ_ENTRY(m);
+				m->vmp_q_state = VM_PAGE_NOT_ON_Q;
+				m->vmp_busy = true;
+				vm_page_unlock_queues();
+				break;
+			}
+		}
+		vm_page_unlock_queues();
+		if (tries == 0) {
+			printf("vm_page_claim_identity: page 0x%x busy (q_state %d, wired %d, busy %d, gobbled %d, object %p)\n",
+			    pnum, m->vmp_q_state, m->vmp_wire_count, m->vmp_busy, m->vmp_gobbled, object);
+		}
+		if (tries > 1000) {
+			panic("vm_page_claim_identity: page 0x%x stuck (q_state %d, wired %d, busy %d, object %p)",
+			    pnum, m->vmp_q_state, m->vmp_wire_count, m->vmp_busy, object);
+		}
+		/* in flight (busy, being grabbed, laundry): let its owner finish */
+		mutex_pause(tries);
+	}
+	if (spare != VM_PAGE_NULL) {
+		spare->vmp_gobbled = false;
+		vm_page_release(spare, VMP_RELEASE_NONE);
+	}
+	return m;
+}
+#endif /* __wasm__ */
 
 /*
  *	CONTIGUOUS PAGE ALLOCATION

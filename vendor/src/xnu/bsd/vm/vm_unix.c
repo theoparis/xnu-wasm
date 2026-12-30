@@ -1344,6 +1344,13 @@ shared_region_check_np(
 		proc_getpid(p), p->p_comm,
 		(uint64_t)uap->start_address, (uint64_t)start_address, error));
 
+	if (error == 0) {
+		uint64_t dbuf[2] = {0, 0};
+		int ce = copyin((user_addr_t)(start_address + 0x19bc000), dbuf, 16);
+		printf("[check_np] pid=%d start=%#llx ce=%d w0=%#llx w1=%#llx\n",
+		    proc_getpid(p), (unsigned long long)start_address, ce,
+		    (unsigned long long)dbuf[0], (unsigned long long)dbuf[1]);
+	}
 	return error;
 }
 
@@ -2041,7 +2048,7 @@ shared_region_map_and_slide_cleanup(
  * a max value. The kernel will choose a random value based on that, then use it
  * for all shared regions.
  */
-#if defined (__x86_64__)
+#if defined (__x86_64__) || defined (__wasm__)
 #define SLIDE_AMOUNT_MASK ~FOURK_PAGE_MASK
 #else
 #define SLIDE_AMOUNT_MASK ~SIXTEENK_PAGE_MASK

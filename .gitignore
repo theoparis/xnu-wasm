@@ -5,3 +5,5 @@ zig-pkg/
 /vendor/build
 /vendor/rootfs
 node_modules/
+/build
+*.pyc

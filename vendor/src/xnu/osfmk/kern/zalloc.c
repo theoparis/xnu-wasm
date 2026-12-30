@@ -175,6 +175,19 @@ ZONE_DEFINE_TYPE(percpu_u64_zone, "percpu.64", uint64_t,
 #define ZONE_MAP_VA_SIZE        (24ULL << 30)
 #endif
 
+#if defined(__wasm__)
+/*
+ * Kernel VA is physical memory: the zone map is a quarter of it (what
+ * vm_kern.c's wasm_kmem_claim_size() leaves the "zones" claim).
+ */
+extern uint64_t sane_size;
+#define ZONE_MAP_VA_SIZE_CLAIM  (24ULL << 30)  /* clamped by wasm_kmem_claim_size() */
+#undef  ZONE_MAP_VA_SIZE
+#define ZONE_MAP_VA_SIZE        ((vm_size_t)((sane_size / 4) & ~((1ULL << 20) - 1)))
+#else
+#define ZONE_MAP_VA_SIZE_CLAIM  ZONE_MAP_VA_SIZE
+#endif
+
 __enum_closed_decl(zm_len_t, uint16_t, {
 	ZM_CHUNK_FREE           = 0x0,
 	/* 1 through 8 are valid lengths */
@@ -873,6 +886,13 @@ zone_pva_is_equal(zone_pva_t pva1, zone_pva_t pva2)
 __header_always_inline zone_pva_t *
 zone_pageq_base(void)
 {
+#if __wasm__
+	/*
+	 * No segments in a wasm image: index queue heads from a low address
+	 * below all kernel data (linear memory is < 4 GiB, so they fit).
+	 */
+	return (zone_pva_t *)(uintptr_t)1024 - 1;
+#endif
 	extern zone_pva_t data_seg_start[] __SEGMENT_START_SYM("__DATA");
 
 	/*
@@ -903,15 +923,24 @@ zone_queue_encode(zone_pva_t *headp)
 __header_always_inline zone_pva_t
 zone_pva_from_addr(vm_address_t addr)
 {
+#if __wasm__
+	// kernel addresses are low (linear memory): set the top bit by hand
+	return (zone_pva_t){ (uint32_t)(addr >> PAGE_SHIFT) | 0x80000000u };
+#else
 	// cannot use atop() because we want to maintain the sign bit
 	return (zone_pva_t){ (uint32_t)((intptr_t)addr >> PAGE_SHIFT) };
+#endif
 }
 
 __header_always_inline vm_address_t
 zone_pva_to_addr(zone_pva_t page)
 {
+#if __wasm__
+	return (vm_offset_t)(page.packed_address & 0x7fffffffu) << PAGE_SHIFT;
+#else
 	// cause sign extension so that we end up with the right address
 	return (vm_offset_t)(int32_t)page.packed_address << PAGE_SHIFT;
+#endif
 }
 
 __header_always_inline struct zone_page_metadata *
@@ -942,7 +971,11 @@ zone_index_from_ptr(const void *ptr)
 __header_always_inline vm_offset_t
 zone_meta_to_addr(struct zone_page_metadata *meta)
 {
+#if __wasm__
+	return ptoa((uint32_t)(meta - zone_info.zi_meta_base) & 0x7fffffffu);
+#else
 	return ptoa((int32_t)(meta - zone_info.zi_meta_base));
+#endif
 }
 
 __attribute__((overloadable))
@@ -9550,8 +9583,9 @@ zone_bootstrap(void)
 #endif /* DEBUG || DEVELOPMENT */
 
 	/* Validate struct zone_packed_virtual_address expectations */
-#ifndef __BUILDING_XNU_LIBRARY__ /* user-mode addresses are low*/
+#if !defined(__BUILDING_XNU_LIBRARY__) && !defined(__wasm__) /* user-mode addresses are low*/
 	static_assert((intptr_t)VM_MIN_KERNEL_ADDRESS < 0, "the top bit must be 1");
+
 #endif /* __BUILDING_XNU_LIBRARY__ */
 	if (VM_KERNEL_POINTER_SIGNIFICANT_BITS - PAGE_SHIFT > 31) {
 		panic("zone_pva_t can't pack a kernel page address in 31 bits");
@@ -10136,7 +10170,7 @@ STARTUP(KMEM, STARTUP_RANK_FIRST, zone_set_map_sizes);
  * store the range of early pmap memory that was stolen to bootstrap the
  * necessary VM zones.
  */
-KMEM_RANGE_REGISTER_STATIC(zones, &zone_map_range, ZONE_MAP_VA_SIZE);
+KMEM_RANGE_REGISTER_STATIC(zones, &zone_map_range, ZONE_MAP_VA_SIZE_CLAIM);
 KMEM_RANGE_REGISTER_DYNAMIC(zone_meta, &zone_info.zi_meta_range, ^{
 	return zone_meta_size + zone_bits_size + zone_xtra_size;
 });

@@ -35,6 +35,8 @@
 /* pexpert/arm/protos.h isn't installed into the public SDK. */
 #include "pexpert/arm/protos.h"
 #endif /* PRIVATE */
+#elif defined (__wasm__)
+#include "pexpert/wasm/protos.h"
 #else
 #error architecture not supported
 #endif

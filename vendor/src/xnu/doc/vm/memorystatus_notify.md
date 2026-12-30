@@ -57,10 +57,10 @@ via swapping or compaction, and thus is considered "available".
 Pressure states are triggered when `AVAILABLE_NON_COMPRESSED_MEMORY` dips
 below the following thresholds:
 
-| Level       | Rising Threshold                                     | Falling Threshold                                    | 
-| ----------- | ---------------------------------------------------- | ---------------------------------------------------- |
-| `Warning`   | `VM_PAGE_COMPRESSOR_COMPACT_THRESHOLD`               | `1.2 * VM_PAGE_COMPRESSOR_COMPACT_THRESHOLD`         |
-| `Critical`  | `1.2 * VM_PAGE_COMPRESSOR_SWAP_UNTHROTTLE_THRESHOLD` | `1.4 * VM_PAGE_COMPRESSOR_SWAP_UNTHROTTLE_THRESHOLD` |
+| Level      | Rising Threshold                                     | Falling Threshold                                    |
+| ---------- | ---------------------------------------------------- | ---------------------------------------------------- |
+| `Warning`  | `VM_PAGE_COMPRESSOR_COMPACT_THRESHOLD`               | `1.2 * VM_PAGE_COMPRESSOR_COMPACT_THRESHOLD`         |
+| `Critical` | `1.2 * VM_PAGE_COMPRESSOR_SWAP_UNTHROTTLE_THRESHOLD` | `1.4 * VM_PAGE_COMPRESSOR_SWAP_UNTHROTTLE_THRESHOLD` |
 
 These thresholds are described by:
 
@@ -70,7 +70,7 @@ These thresholds are described by:
 | `VM_PAGE_COMPRESSOR_SWAP_THRESHOLD`            | `0.3 * AVAILABLE_MEMORY`  | `0.4 * AVAILABLE_MEMORY`  | Begin major-compaction & swapping of compressed segments. |
 | `VM_PAGE_COMPRESSOR_SWAP_UNTHROTTLE_THRESHOLD` | `0.25 * AVAILABLE_MEMORY` | `0.29 * AVAILABLE_MEMORY` | Un-throttle the swapper thread.                           |
 
-###  Kernel Monitoring
+### Kernel Monitoring
 
 Kernel/kext threads may monitor the system pressure level via
 `mach_vm_pressure_level_monitor()` which allows the current pressure level to
@@ -87,7 +87,7 @@ _all_ pages (max_mem), rather than only "available" pages as monitored for
 pressure.
 
 The design goals of jetsam and vm_pressure can be thought of in the following
-way. 
+way.
 
 Jetsam attempts to maintain a sufficiently large pool of
 fully-reclaimable memory to satisfy transient spikes in page demand. This pool

@@ -1,0 +1,52 @@
+diff --git a/pkg/dyld/file.go b/pkg/dyld/file.go
+index 60e83ab..316080d 100644
+--- a/pkg/dyld/file.go
++++ b/pkg/dyld/file.go
+@@ -546,6 +546,47 @@ func NewFile(r io.ReaderAt) (*File, error) {
+ 	return newFile(r, size)
+ }
+ 
++// NewFileWithMembers parses the primary dyld shared cache read from r (known
++// size, or -1) and loads every subcache the primary names through openMember.
++// openMember receives each member's file name (the primary's name plus its
++// suffix) and returns its reader and size. The readers need not be files on
++// disk; range-backed readers work because nothing here requires mmap.
++func NewFileWithMembers(r io.ReaderAt, size int64, name string, openMember func(memberName string) (io.ReaderAt, int64, error)) (*File, error) {
++	f, err := newFile(r, size)
++	if err != nil {
++		return nil, err
++	}
++	f.size = size
++	if f.IsDyld4 {
++		hdr := f.Headers[f.UUID]
++		for idx, info := range f.SubCacheInfo {
++			memberName := cacheMemberPath(name, hdr, subCacheSuffix(info, idx))
++			mr, msize, err := openMember(memberName)
++			if err != nil {
++				return nil, fmt.Errorf("%s: %w", memberName, err)
++			}
++			uuid, err := getUUID(mr)
++			if err != nil {
++				return nil, fmt.Errorf("%s: %w", memberName, err)
++			}
++			if uuid != info.UUID {
++				return nil, fmt.Errorf("%s UUID %s did NOT match expected UUID %s", memberName, uuid, info.UUID)
++			}
++			if err := f.parseCache(mr, info.UUID, msize); err != nil {
++				return nil, fmt.Errorf("failed to parse cache %s: %w", memberName, err)
++			}
++			f.size += msize
++		}
++	}
++	f.sortedImages = make([]*CacheImage, len(f.Images))
++	copy(f.sortedImages, f.Images)
++	sort.Slice(f.sortedImages, func(i, j int) bool {
++		return f.sortedImages[i].LoadAddress < f.sortedImages[j].LoadAddress
++	})
++	f.indexMappings()
++	return f, nil
++}
++
+ func newFile(r io.ReaderAt, size int64) (*File, error) {
+ 
+ 	f := new(File)

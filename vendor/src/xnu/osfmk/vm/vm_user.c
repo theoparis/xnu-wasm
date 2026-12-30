@@ -2374,7 +2374,8 @@ mach_vm_range_create(
  * despite not being exported in the symbol sets.
  */
 
-#if defined(__x86_64__)
+#if defined(__x86_64__) || defined(__wasm__)
+/* wasm: no linker aliases (Apple ld's -alias_list), so wrappers as on x86_64 */
 
 extern typeof(mach_vm_remap_external) mach_vm_remap;
 extern typeof(mach_vm_map_external) mach_vm_map;
@@ -2435,4 +2436,28 @@ vm_map(
 	           cur_protection, max_protection, inheritance);
 }
 
-#endif /* __x86_64__ */
+
+#if defined(__wasm__)
+extern typeof(mach_vm_deallocate_external) mach_vm_deallocate;
+extern typeof(vm_allocate_external) vm_allocate;
+
+kern_return_t
+mach_vm_deallocate(
+	vm_map_t                map,
+	mach_vm_offset_ut       start_u,
+	mach_vm_size_ut         size_u)
+{
+	return mach_vm_deallocate_external(map, start_u, size_u);
+}
+
+kern_return_t
+vm_allocate(
+	vm_map_t        map,
+	vm_offset_ut   *addr,
+	vm_size_ut      size,
+	int             flags)
+{
+	return vm_allocate_external(map, addr, size, flags);
+}
+#endif /* __wasm__ */
+#endif /* __x86_64__ || __wasm__ */

@@ -32,7 +32,7 @@
 #ifndef _MACH_ARM_THREAD_STATE_H_
 #define _MACH_ARM_THREAD_STATE_H_
 
-#if defined (__arm__) || defined (__arm64__)
+#if defined (__arm__) || (defined(__arm64__) || defined(__wasm__))
 
 /* Size of maximum exported thread state in words */
 #define ARM_THREAD_STATE_MAX    (1296)    /* Size of biggest state possible */

@@ -31,7 +31,7 @@
 #ifndef _MACH_ARM__STRUCTS_H_
 #define _MACH_ARM__STRUCTS_H_
 
-#if defined (__arm__) || defined (__arm64__)
+#if defined (__arm__) || (defined(__arm64__) || defined(__wasm__))
 
 #include <sys/cdefs.h> /* __DARWIN_UNIX03 */
 #include <machine/types.h> /* __uint32_t */
@@ -146,7 +146,7 @@ _STRUCT_ARM_THREAD_STATE64
  * This mode can also be enabled on the arm64 architecture by building with
  * -D__DARWIN_OPAQUE_ARM_THREAD_STATE64=1.
  */
-#if defined(__arm64__) && defined(__LP64__)
+#if (defined(__arm64__) || defined(__wasm__)) && defined(__LP64__)
 
 #if __has_feature(ptrauth_calls)
 #define __DARWIN_OPAQUE_ARM_THREAD_STATE64 1
@@ -216,7 +216,7 @@ _STRUCT_ARM_THREAD_STATE64
 #endif /* __DARWIN_OPAQUE_ARM_THREAD_STATE64 */
 #endif /* __DARWIN_UNIX03 */
 
-#if __DARWIN_C_LEVEL >= __DARWIN_C_FULL && defined(__arm64__)
+#if __DARWIN_C_LEVEL >= __DARWIN_C_FULL && (defined(__arm64__) || defined(__wasm__))
 
 /* Accessor macros for arm_thread_state64_t pointer fields */
 
@@ -569,7 +569,7 @@ _STRUCT_ARM_VFP_STATE
 #define _STRUCT_ARM_NEON_STATE64 struct __darwin_arm_neon_state64
 #define _STRUCT_ARM_NEON_STATE   struct __darwin_arm_neon_state
 
-#if defined(__arm64__)
+#if (defined(__arm64__) || defined(__wasm__))
 _STRUCT_ARM_NEON_STATE64
 {
 	__uint128_t __v[32];
@@ -605,7 +605,7 @@ _STRUCT_ARM_NEON_STATE
 #define _STRUCT_ARM_NEON_STATE64 struct arm_neon_state64
 #define _STRUCT_ARM_NEON_STATE struct arm_neon_state
 
-#if defined(__arm64__)
+#if (defined(__arm64__) || defined(__wasm__))
 _STRUCT_ARM_NEON_STATE64
 {
 	__uint128_t q[32];
@@ -738,7 +738,7 @@ _STRUCT_ARM_DEBUG_STATE
 };
 #endif /* __DARWIN_UNIX03 */
 
-#elif defined(__arm64__)
+#elif (defined(__arm64__) || defined(__wasm__))
 
 /* ARM's arm_debug_state is ARM64's arm_legacy_debug_state */
 

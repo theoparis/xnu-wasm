@@ -2540,7 +2540,11 @@ extern int (*dtrace_return_probe_ptr)(x86_saved_state_t* regs);
 #elif defined (__arm__) || defined(__arm64__)
 extern int (*dtrace_pid_probe_ptr)(arm_saved_state_t *regs);
 extern int (*dtrace_return_probe_ptr)(arm_saved_state_t *regs);
+#elif defined (__wasm__)
+extern int (*dtrace_pid_probe_ptr)(void *regs);
+extern int (*dtrace_return_probe_ptr)(void *regs);
 #else
+
 #error architecture not supported
 #endif
 #endif /* __APPLE__ */

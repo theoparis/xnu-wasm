@@ -1,6 +1,7 @@
 # Apple Speculative Hardening
 
 ## Motivation
+
 Speculative execution allows CPUs to continue executing instructions past
 older—potentially long latency—instructions by predicting—or “speculating”—their
 results. When these predictions are wrong, the CPU discards the incorrectly
@@ -16,7 +17,7 @@ to extract—or “leak”—useful information from the other context. When the
 information is data, we refer to it as a speculative “data-leaking” side
 channel. One of the most famous examples of a data-leaking side channel—and,
 indeed, the focus of this particular mitigation—is [Spectre Variant
-1](https://en.wikipedia.org/wiki/Spectre_(security_vulnerability)#Spectre_Variant_1)
+1](<https://en.wikipedia.org/wiki/Spectre_(security_vulnerability)#Spectre_Variant_1>)
 in which attackers cause certain bounds check branches in the target’s
 code—referred to as a “gadget”—to erroneously predict that an out-of-bounds
 index is in-bounds, leading the CPU to speculatively load and leak out-of-bounds
@@ -45,7 +46,7 @@ unencumbered by this dependency cycle and offer a risk-free means to learn
 allocation tags and directly defeat MTE.
 
 As such, we expect that it is not only necessary to mitigate Spectre V1 for a
-strong deployment of MTE but too that it is *sufficient*—at least in the near
+strong deployment of MTE but too that it is _sufficient_—at least in the near
 term—to mitigate it only to the extent it is useful in exploiting memory
 corruption bugs.
 
@@ -53,6 +54,7 @@ The mitigation we implement to achieve this is called Apple Speculative
 Hardening ("ASH").
 
 ## Mitigation overview
+
 Our fundamental mitigation strategy with Apple Speculative Hardening (“ASH”) is
 to limit both the reliability and usefulness of any given Spectre gadget
 rather than altogether eliminating them. To do this, we wield both the compiler
@@ -65,7 +67,8 @@ the speculative disclosure of any memory (i.e. Speculative Load Hardening), this
 tradeoff allows ASH to deliver production ready performance while still strongly
 protecting MTE.
 
-### Review:  Kernel memory
+### Review: Kernel memory
+
 Since ASH heavily relies on the layout of memory in the kernel, it is important
 to first understand how and where memory is typically allocated in the kernel.
 
@@ -83,7 +86,7 @@ to first understand how and where memory is typically allocated in the kernel.
 ```
 
 At a high level the kernel provides two primary facilities for allocation
-memory: the zone allocator and the kmem allocator. 
+memory: the zone allocator and the kmem allocator.
 
 The zone allocator is a slab allocator which vends relatively small, fixed size
 tracts of memory. Each “zone” allocates VAs from either the zone data submap (in
@@ -109,6 +112,7 @@ hash.
 [^2]: See `vm_map_range_id_t` for a list of kmem ranges.
 
 ### Design
+
 The core idea of the mitigation, similar to VUSec’s TDI [^3], is to limit
 out-of-bounds accesses to only reading or writing data within the same submap
 front on both the architectural and speculative path. By isolating accesses to
@@ -116,7 +120,6 @@ only those in the same allocation “region”, we are able to leverage our wide
 variety of existing, mature kernel heap mitigations to either deterministically
 or probabilistically render many Spectre gadgets and traditional arbitrary
 offset out-of-bounds memory corruption bugs unusable.
-
 
 ```
  Without Apple Speculative Hardening                                                               
@@ -149,12 +152,14 @@ offset out-of-bounds memory corruption bugs unusable.
        ✓            ✗                                      ✗                                       
 ```
 
-[^3]: [A. Milburn, E. Van Der Kouwe and C. Giuffrida, "Mitigating Information
-Leakage Vulnerabilities with Type-based Data Isolation," *2022 IEEE Symposium on
-Security and Privacy (SP)*, San Francisco, CA, USA, 2022, pp. 1049-1065, doi:
-10.1109/SP46214.2022.9833675.](http://doi.org/10.1109/SP46214.2022.9833675)
+[^3]:
+    [A. Milburn, E. Van Der Kouwe and C. Giuffrida, "Mitigating Information
+    Leakage Vulnerabilities with Type-based Data Isolation," _2022 IEEE Symposium on
+    Security and Privacy (SP)_, San Francisco, CA, USA, 2022, pp. 1049-1065, doi:
+    10.1109/SP46214.2022.9833675.](http://doi.org/10.1109/SP46214.2022.9833675)
 
 #### Deterministic protection
+
 When allocations are guaranteed be in separate allocation regions (i.e.
 kalloc_type and kalloc_data, kalloc_type/kalloc_data and kernel stacks, etc.),
 ASH provides deterministic isolation. To understand the power of this isolation,
@@ -212,16 +217,17 @@ the kernel’s segregation between pure data allocations and kernel stacks,
 however, deterministically mitigates this attack as the direct cross-region
 write is prevented from leading to control over the return address.
 
-[^4]: ARM CPUs which implement FEAT_FPACC_SPEC do not enforce PAC on the
-speculative path, and so an attacker does not need to know the signature in
-order to generate a valid return address. Enforcing PAC on the speculative path
-is problematic as it allows attackers to bruteforce signatures through
-micro-architectural side channels (see: [PACMAN: attacking ARM pointer
-authentication with speculative
-execution](https://doi.org/10.1145/3470496.3527429)).
-
+[^4]:
+    ARM CPUs which implement FEAT_FPACC_SPEC do not enforce PAC on the
+    speculative path, and so an attacker does not need to know the signature in
+    order to generate a valid return address. Enforcing PAC on the speculative path
+    is problematic as it allows attackers to bruteforce signatures through
+    micro-architectural side channels (see: [PACMAN: attacking ARM pointer
+    authentication with speculative
+    execution](https://doi.org/10.1145/3470496.3527429)).
 
 #### Probabilistic protection
+
 Although allocations of any two particular types from kalloc_type are not
 generally guaranteed to be in different regions, ASH’s ability to cage accesses
 into a submap front still allows it to provide a host of probabilistic isolation
@@ -236,7 +242,7 @@ kernel randomly binds each zone to one of the general submap fronts on boot.
 Since ASH’s isolation guarantees that an out-of-bounds operation can only reach
 other locations within the same submap front, a gadget allocated in one zone can
 only reach a particular victim type allocated in another zone if both zones
-happen to be randomly bound to the same submap front. 
+happen to be randomly bound to the same submap front.
 
 Assuming a uniformly random distribution of zones to fronts, the probability an
 attacker is able to successfully leak the contents of a given type when
@@ -248,17 +254,17 @@ $$ Pr[\textrm{At least one zone with a gadget is colocated with the victim zone}
 As of writing, the kernel has `n=8` submap fronts, and so the probability of
 success given `k` gadgets can be summarized as:
 
-|k	|Probability of Success	|
-|---|-----------------------|
-|1  |0.125                  |
-|5  |0.48709                |
-|10 |0.73692                |
-|15 |0.86507                |
-|20 |0.93079                |
-|25 |0.9645                 |
-|30 |0.98179                |
-|35 |0.99066                |
-|40 |0.99521                |
+| k   | Probability of Success |
+| --- | ---------------------- |
+| 1   | 0.125                  |
+| 5   | 0.48709                |
+| 10  | 0.73692                |
+| 15  | 0.86507                |
+| 20  | 0.93079                |
+| 25  | 0.9645                 |
+| 30  | 0.98179                |
+| 35  | 0.99066                |
+| 40  | 0.99521                |
 
 In this way, attackers would need to implement an enormous number of gadgets
 (>25) and dynamically switch between them in order to achieve an acceptably
@@ -291,17 +297,17 @@ $$ Pr[\textrm{The victim zone contains zero gadgets and the other zone is not co
 With `n=8` submap fronts, the probability of success given `k` gadgets can be
 summarized as:
 
-|k  |Probability of Success	|
-|---|-----------------------|
-|1  |0.5625	                |
-|5  |0.97266                |
-|10 |0.99915                |
-|15 |0.99997                |
-|20 |1                      |
-|25 |1                      |
-|30 |1                      |
-|35 |1                      |
-|40 |1                      |
+| k   | Probability of Success |
+| --- | ---------------------- |
+| 1   | 0.5625                 |
+| 5   | 0.97266                |
+| 10  | 0.99915                |
+| 15  | 0.99997                |
+| 20  | 1                      |
+| 25  | 1                      |
+| 30  | 1                      |
+| 35  | 1                      |
+| 40  | 1                      |
 
 While an attacker would still need to leverage an inconvenient number of gadgets
 (~5) in order to achieve an acceptably reliable attack, it is within the realm
@@ -323,7 +329,7 @@ allocation. Since kalloc_type randomization operates only at a granularity of
 type signature groups, this means that allocations of the same size and type
 signature group will always be allocated in the same zone. As such, any gadget
 an attacker can find which satisfies this condition will always be on the same
-submap front as the target object and thus can be exploited deterministically. 
+submap front as the target object and thus can be exploited deterministically.
 
 Despite being a deterministic defeat of ASH, we contend that finding such a
 gadget is likely be sufficiently difficult as to not be of serious concern. This
@@ -344,9 +350,10 @@ they have the greatest opportunity to find exploitable gadgets. Conversely, in
 cases where ASH cannot force attackers to use a large number of gadgets,
 attackers have the least opportunity to find exploitable gadgets. In this way,
 ASH provides well-balanced probabilistic protection regardless of how an
-attacker chooses gadgets. 
+attacker chooses gadgets.
 
 #### Architectural protection
+
 As mentioned earlier, ASH applies on both the speculative and architectural
 path. While ASH is primarily intended as a Spectre mitigation, this design
 feature means ASH also serves as a quite powerful mitigation against
@@ -360,14 +367,16 @@ only targeting that same data heap. As the data heap should not contain pointers
 or other pointer-like types (unchecked index or length values, physical
 addresses, etc.), an attacker should not be able to escape the data heap and
 cause memory corruption elsewhere. Consequently, not only is the original memory
-corruption bug itself a patchable security issue but so too is any *technique*
+corruption bug itself a patchable security issue but so too is any _technique_
 which allows an attacker to meaningfully exploit it.
 
 ## Mitigation Implementation
+
 To efficiently implement this design and provide speculative isolation, we had
 to make changes across our entire platform.
 
 ### XNU
+
 To lay the foundation for this mitigation, we make a few significant changes to
 core XNU.
 
@@ -389,7 +398,7 @@ certain usage restrictions as all non-constant pointer arithmetic with such
 allocations must be performed through the `vm_far.h` helper functions. As will
 be explained in the compilers section, failure to use these wrappers may cause
 valid pointer arithmetic operations to produce corrupted or otherwise surprising
-results. 
+results.
 
 Second, we modify the kernel memory layout to inject 4GB [^8] of unmapped
 padding between each kernel submap and grow the zone submaps such that the two
@@ -397,7 +406,7 @@ fronts, under normal conditions, are always more than 4GBs away [^9]. We
 implement this padding in vm_kern.c and zalloc.c through the `VM_RANGE_BOXING`
 feature. Since this consumes substantially more VA, however, we can only inject
 this padding on `ARM_LARGE_MEMORY` configurations which have 41-bits of usable
-kernel VA space.  While we have this limitation, it is largely moot as all MTE
+kernel VA space. While we have this limitation, it is largely moot as all MTE
 supporting kernels use the `ARM_LARGE_MEMORY` configuration, and so ASH is
 available where it matters most.
 
@@ -410,26 +419,29 @@ which contains that pointer. While we exploit these invariants in much greater
 detail in the following sections, this allows us to, for example, safely limit
 the offset of all kernel pointer arithmetic to either ±2GB or ±4GB and be
 guaranteed that any out-of-bounds access from a legitimate, in-bounds pointer
-will not cross into another allocation region. 
+will not cross into another allocation region.
 
 [^7]: See `vm_map_kernel_max_simple_mappable_size` and `vm_map_is_map_size_valid`.
 
-[^8]: While these numbers may seem somewhat arbitrary, they were chosen to make
-the compiler instrumentation more efficient. This is discussed in the next
-section.
+[^8]:
+    While these numbers may seem somewhat arbitrary, they were chosen to make
+    the compiler instrumentation more efficient. This is discussed in the next
+    section.
 
-[^9]: Although it is possible for the fronts of a submap to come within 4GB of
-each other through spraying, given the size of the zone and kmem_ptr submaps and
-the difficulty/threat to system stability of spraying >10GB of wired memory
-(especially on systems with relatively little DRAM), we leave this attack out of
-scope. 
+[^9]:
+    Although it is possible for the fronts of a submap to come within 4GB of
+    each other through spraying, given the size of the zone and kmem_ptr submaps and
+    the difficulty/threat to system stability of spraying >10GB of wired memory
+    (especially on systems with relatively little DRAM), we leave this attack out of
+    scope.
 
 ### LLVM
+
 We introduce a new late stage LLVM IR pass which automatically and
 efficiently limits the offset of potentially speculatively hazardous pointer
 arithmetic operations such that if the operation’s base pointer is legitimate
 and in-bounds, the resulting pointer will not cross into another allocation
-region. 
+region.
 
 To understand the highlights of the pass, its optimizations, and its method of
 bounding accesses, let’s consider how the following highly contrived C function
@@ -462,14 +474,14 @@ correctly identifying bounds checks is very difficult due to the limits of
 static analysis. This is because bounds checks can take many hard to recognize
 forms and can often span function boundaries, which even LTO cannot adequately
 cope with in all cases. Second, even if bounds checks could be perfectly
-identified, ensuring that bounds checks execute *correctly* requires that the
+identified, ensuring that bounds checks execute _correctly_ requires that the
 operands of the bounds checks (and, inductively, all the data values which led
 to their production) must be correct, and so enforcing the program’s bounds
 checks often requires waiting for all previous instructions to complete (at
 great performance cost).
 
 Since bounds checks in the original program cannot be relied upon, ASH instead
-opts to materialize its own *approximate* bounds checks on every pointer
+opts to materialize its own _approximate_ bounds checks on every pointer
 arithmetic operation which may need it. It does this by bounding the magnitude
 of all pointer arithmetic operations to less than 4GB unless the pass can prove
 that such hardening is unnecessary. To see this in action, let’s consider this
@@ -543,31 +555,30 @@ speculatively dangerous sinks. While the complete rule set of this taint
 operation is somewhat complex, the policy can generally be summarized as
 follows:
 
-* If a GEP eventually flows into a load operation, the data flow is “armed” by
+- If a GEP eventually flows into a load operation, the data flow is “armed” by
   the load and is assumed to now be carrying far out-of-bounds data. This
   activates the following sub-set of tainting rules:
-    * If the flow reaches another load, a branch, a select (as the predicate),
-      or a store instruction (either data or address) [^11], the flow terminates
-      and it is assumed that out-of-bounds data is leaking into the
-      micro-architecture. Hardening is required.
-    * If out-of-bounds data flows into a function call as an argument, as the
-      target of an indirect call, or is returned from the current function, the
-      data flow terminates and it is assumed that the caller or callee will leak
-      the far out-of-bounds data. Hardening is required.
-    * Otherwise, tainting continues until the data flow ends. If none of the
-      above conditions occur, hardening is not required. Although out-of-bounds
-      data may have been loaded and operated on, we do not expect the data will
-      leak in an exploitable manner.
-* If a GEP eventually flows into the address of a store, we assume a far
+  - If the flow reaches another load, a branch, a select (as the predicate),
+    or a store instruction (either data or address) [^11], the flow terminates
+    and it is assumed that out-of-bounds data is leaking into the
+    micro-architecture. Hardening is required.
+  - If out-of-bounds data flows into a function call as an argument, as the
+    target of an indirect call, or is returned from the current function, the
+    data flow terminates and it is assumed that the caller or callee will leak
+    the far out-of-bounds data. Hardening is required.
+  - Otherwise, tainting continues until the data flow ends. If none of the
+    above conditions occur, hardening is not required. Although out-of-bounds
+    data may have been loaded and operated on, we do not expect the data will
+    leak in an exploitable manner.
+- If a GEP eventually flows into the address of a store, we assume a far
   out-of-bounds store is occurring and thus the data flow terminates. Hardening
   is required.
-* If a GEP eventually flows into a function call as an argument or is returned,
- the data flow terminates and it is assumed that a far out-of-bounds pointer is
- leaving the function. Hardening is required. This is done to allow
- callers/callees to implicitly trust that the pointers passed to them are not
- far out-of-bounds.
-* Otherwise, no hardening is necessary.
-
+- If a GEP eventually flows into a function call as an argument or is returned,
+  the data flow terminates and it is assumed that a far out-of-bounds pointer is
+  leaving the function. Hardening is required. This is done to allow
+  callers/callees to implicitly trust that the pointers passed to them are not
+  far out-of-bounds.
+- Otherwise, no hardening is necessary.
 
 When applying this tainting to our function, the pass yields the following
 analysis of the remaining GEPs:
@@ -611,7 +622,7 @@ This analysis ultimately determines that `%arrayidx2`, `%arrayidx3`, and
 
 With these potentially hazardous sites in hand, the pass is finally ready to
 actually harden the function. To do this, ASH uses two strategies when
-hardening. 
+hardening.
 
 The simplest and most efficient hardening mechanism is the “extension”
 technique. This technique simply sign or zero extends the accumulated offset of
@@ -620,7 +631,7 @@ the GEP such that downstream loads and stores cannot access offsets further than
 distinction and prefer to zero extend offsets which are known to be non-negative
 for non-side channel security reasons. Specifically, sign extending unsigned
 offsets would make architectural out-of-bound accesses with unsigned offsets
-more easily exploitable by allowing them to target locations *before the buffer*
+more easily exploitable by allowing them to target locations _before the buffer_
 rather than only after it. By zero extending the unsigned offsets, we avoid
 making bugs more exploitable.
 
@@ -648,7 +659,7 @@ pointer is legal. Allocations which override the soft limit may have larger
 in-bounds sizes but, with correct usage of vm_far use pointer arithmetic, ASH
 will not harden such operations.
 
-That said, while it is *permissible* to corrupt pointers which exceed
+That said, while it is _permissible_ to corrupt pointers which exceed
 one-past-the-end by wrapping the offsets, such a scheme has the downside that
 illegal pointer arithmetic will produce silent and hard to understand pointer
 corruption. This poses a usability and debuggability problem as pointer misuse
@@ -663,7 +674,7 @@ assume that pointer arithmetic does not have side effects. This leads to, for
 example, programmers computing illegally far out-of-bounds pointers but not
 dereferencing them if they are actually out-of-bounds. Second, and most
 pressingly, illegally out-of-bounds pointer arithmetic is only allowed to take
-any *value* in LLVM. That is, while this has an undefined behavior in C/C++ and
+any _value_ in LLVM. That is, while this has an undefined behavior in C/C++ and
 thus would permit trapping, LLVM is more restrictive and does not permit
 trapping. Abiding by this rule is important because LLVM, for example, considers
 GEPs to be safely software speculatable [^12] and so can hoist them out of a
@@ -736,18 +747,21 @@ _hella_oob:
 With these changes, the function now enforces the desired isolation properties
 even under speculation.
 
-[^10]: Scalar Evolution presently does not take control flow into account. As
-such, we expect that—in practice—its bounds are valid *even under speculation*. 
+[^10]:
+    Scalar Evolution presently does not take control flow into account. As
+    such, we expect that—in practice—its bounds are valid _even under speculation_.
 
-[^11]: Though storing data does not generally leak the contents of the store, we
-consider it “leaked” as we cannot reliably taint across stores to potential
-loads. It is possible, for example, that secret data may be speculatively stored
-to a non-far location, forwarded to a subsequent load (whether correctly or
-otherwise), and leaked. We also apply this rule as blocking cross-region
-out-of-bound stores is generally useful from an architectural security
-perspective.
+[^11]:
+    Though storing data does not generally leak the contents of the store, we
+    consider it “leaked” as we cannot reliably taint across stores to potential
+    loads. It is possible, for example, that secret data may be speculatively stored
+    to a non-far location, forwarded to a subsequent load (whether correctly or
+    otherwise), and leaked. We also apply this rule as blocking cross-region
+    out-of-bound stores is generally useful from an architectural security
+    perspective.
 
-[^12]: Software speculation is distinct from hardware speculation. Compilers
-will use software speculation to perform operations without knowing for certain
-that the results are useful in an effort to increase parallelism and break
-long-latency dependency chains.
+[^12]:
+    Software speculation is distinct from hardware speculation. Compilers
+    will use software speculation to perform operations without knowing for certain
+    that the results are useful in an effort to increase parallelism and break
+    long-latency dependency chains.

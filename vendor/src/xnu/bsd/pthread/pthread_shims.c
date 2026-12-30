@@ -312,9 +312,19 @@ psynch_wait_wakeup(uintptr_t kwq, struct ksyn_waitq_element *kwe,
 
 /* kernel (core) to kext shims */
 
+#if defined(__wasm__)
+/* pthread.kext (libpthread's kern/) is linked into the kernel */
+extern kern_return_t pthread_start(void *ki, void *d);
+#endif
+
 void
 pthread_init(void)
 {
+#if defined(__wasm__)
+	if (!pthread_functions) {
+		(void)pthread_start(NULL, NULL);
+	}
+#endif
 	if (!pthread_functions) {
 		panic("pthread kernel extension not loaded (function table is NULL).");
 	}

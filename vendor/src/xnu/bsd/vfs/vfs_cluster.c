@@ -137,7 +137,7 @@
 
 #define CLUSTER_IO_WAITING              ((buf_t)1)
 
-extern void vector_upl_set_iostate(upl_t, upl_t, vm_offset_t, upl_size_t);
+extern void vector_upl_set_iostate(upl_t, upl_t, upl_offset_t, upl_size_t);
 
 struct clios {
 	lck_mtx_t io_mtxp;

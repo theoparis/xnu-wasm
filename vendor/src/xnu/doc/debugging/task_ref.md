@@ -13,11 +13,13 @@ created it increments the reference count and when it exits that count drops.
 When a reference count reaches zero, the task is freed.
 
 To grab a reference:
+
 ```c
 task_reference()
 ```
 
 To release a reference:
+
 ```c
 task_deallocate()
 ```
@@ -27,7 +29,6 @@ _leaks_ commonly occur. This happens when a reference is taken but never
 released. The task is kept around indefinitely and eventually the system runs
 out of a finite resource (for example ASIDs). At this point there is very little
 information to determine what code was responsible for the leak.
-
 
 Task Reference Groups
 --------------------
@@ -100,7 +101,7 @@ The reference group hierarchy for a specific group can be displayed as follows:
 ```
 
 Reference groups are normally disabled, but task reference group statistics
-*are* enabled by default (for `RELEASE` builds, reference groups are not available
+_are_ enabled by default (for `RELEASE` builds, reference groups are not available
 at all). Backtrace logging for all groups is disabled, including task reference
 groups. To enable backtrace logging and reference group statistics, the `rlog`
 boot-arg must be used. Backtrace logging for task reference groups is only
@@ -109,7 +110,7 @@ enabled when `rlog` has been set to a suitable value.
 For example
 
 To enable statistics for all reference groups and backtrace logging for the
-*task_external* reference group in particular:
+_task_external_ reference group in particular:
 
 ```
 nvram boot-args="rlog=task_external ..."

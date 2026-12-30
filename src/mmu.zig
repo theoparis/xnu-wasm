@@ -26,12 +26,48 @@ pub const Fault = struct {
 };
 pub const TranslateError = error{Fault};
 
+pub const TlbEntry = struct {
+    vpn: u64 = ~@as(u64, 0),
+    pa: u64 = 0,
+    pte: u64 = 0,
+};
+
+pub const tlb_size: usize = 64;
+pub const tlb_mask: usize = tlb_size - 1;
+
 pub const Mmu = struct {
     phys_base: u64 = 0,
     pgd: u64 = 0,
+    /// When true, the MMU never writes to PTEs: an access with A clear, or a
+    /// write with D clear, faults so the kernel (XNU's pmap) can set the bits.
+    /// This is the contract real XNU's osfmk/wasm/pmap.c expects from the CPU.
+    strict_ad: bool = false,
+    /// Optional direct-mapped page cache. Callers that enable it must invoke
+    /// flushTlb / flushTlbRange on pgd switches and PTE changes.
+    tlb_enabled: bool = false,
+    tlb: [tlb_size]TlbEntry = @splat(.{}),
     // Allocated tables are tracked for teardown when an address space is destroyed.
     tables: std.ArrayList(u64) = .empty,
     alloc: *Allocator,
+
+    pub fn flushTlb(self: *Mmu) void {
+        for (&self.tlb) |*e| e.vpn = ~@as(u64, 0);
+    }
+
+    pub fn flushTlbRange(self: *Mmu, start: u64, end: u64) void {
+        const s = start >> page_shift;
+        const e = (end + page_size - 1) >> page_shift;
+        if (e <= s) return;
+        if (e - s >= tlb_size) {
+            self.flushTlb();
+            return;
+        }
+        var vpn = s;
+        while (vpn < e) : (vpn += 1) {
+            const slot = &self.tlb[@intCast(vpn & tlb_mask)];
+            if (slot.vpn == vpn) slot.vpn = ~@as(u64, 0);
+        }
+    }
 
     pub fn init(alloc: *Allocator) Mmu {
         return .{ .alloc = alloc };
@@ -71,6 +107,27 @@ pub const Mmu = struct {
         }
     }
 
+    /// Update the permission bits of an already-mapped leaf PTE.
+    pub fn protectPage(self: *Mmu, va: u64, flags: u64) bool {
+        if (self.pgd == 0) return false;
+        var table = self.pgd;
+        var level: u6 = 3;
+        while (true) {
+            const idx = (va >> (page_shift + 9 * level)) & 511;
+            const slot = self.ptePtr(table, idx);
+            const e = slot.*;
+            if (e & pte_v == 0) return false;
+            if (level == 0) {
+                if (e & (pte_r | pte_w | pte_x) == 0) return false;
+                const keep = e & ~(pte_r | pte_w | pte_x | pte_u);
+                slot.* = keep | (flags & (pte_r | pte_w | pte_x | pte_u)) | pte_a | pte_d;
+                return true;
+            }
+            table = ((e >> 10) & pte_ppn_mask) << page_shift;
+            level -= 1;
+        }
+    }
+
     pub fn unmapPage(self: *Mmu, va: u64) void {
         if (self.pgd == 0) return;
         var table = self.pgd;
@@ -106,7 +163,10 @@ pub const Mmu = struct {
 
     /// Translate a guest virtual address, raising a precise fault if it is
     /// unmapped or lacks the required permission. Sets accessed/dirty bits.
-    pub fn translate(self: *const Mmu, va: u64, access: Access) TranslateError!u64 {
+    pub fn translate(self: *Mmu, va_in: u64, access: Access) TranslateError!u64 {
+        // ARM64 TBI0 (Top-Byte Ignore): Darwin enables top-byte tagging for EL0
+        // data pointers (e.g. libobjc sets bit 63 on allocated metadata pointers).
+        const va = if (access == .exec) va_in else (va_in & 0x00ff_ffff_ffff_ffff);
         if (va > std.math.maxInt(u48)) return error.Fault;
         if (self.pgd == 0) return error.Fault;
         const need = switch (access) {
@@ -114,6 +174,13 @@ pub const Mmu = struct {
             .write => pte_w | pte_u | pte_a | pte_d,
             .exec => pte_x | pte_u | pte_a,
         };
+        const vpn = va >> page_shift;
+        if (self.tlb_enabled) {
+            const entry = self.tlb[@intCast(vpn & tlb_mask)];
+            if (entry.vpn == vpn and (entry.pte & need) == need) {
+                return entry.pa;
+            }
+        }
         var table = self.pgd;
         var level: u6 = 3;
         const pte: u64 = while (true) : (level -= 1) {
@@ -123,6 +190,10 @@ pub const Mmu = struct {
             if (e & pte_v == 0) return error.Fault;
             if (e & (pte_r | pte_w | pte_x) != 0) {
                 if (level != 0) return error.Fault;
+                if (self.strict_ad) {
+                    // Never write PTEs; fault until the kernel sets A/D.
+                    break e;
+                }
                 slot.* = e | pte_a | (if (access == .write) pte_d else 0);
                 break e | pte_a | (if (access == .write) pte_d else 0);
             }
@@ -130,10 +201,14 @@ pub const Mmu = struct {
             table = ((e >> 10) & pte_ppn_mask) << page_shift;
         };
         if (pte & need != need) return error.Fault;
-        return ((pte >> 10) & pte_ppn_mask) << page_shift;
+        const pa = ((pte >> 10) & pte_ppn_mask) << page_shift;
+        if (self.tlb_enabled) {
+            self.tlb[@intCast(vpn & tlb_mask)] = .{ .vpn = vpn, .pa = pa, .pte = pte };
+        }
+        return pa;
     }
 
-    pub fn hostPtr(self: *const Mmu, va: u64, access: Access) TranslateError![*]u8 {
+    pub fn hostPtr(self: *Mmu, va: u64, access: Access) TranslateError![*]u8 {
         const pa = try self.translate(va, access);
         return @ptrFromInt(@as(usize, @intCast(self.phys_base +% pa +% (va & (page_size - 1)))));
     }

@@ -202,6 +202,9 @@ PE_get_primary_kc_format(kc_format_t *type)
 			} else {
 				*type = KCFormatKCGEN;
 			}
+#elif defined(__wasm__)
+			/* one module: the kernel and its built-in drivers, static */
+			*type = KCFormatStatic;
 #else
 			*type = KCFormatDynamic;
 #endif

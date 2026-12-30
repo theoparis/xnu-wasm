@@ -694,7 +694,13 @@ OSSynchronizeIO(void)
 
 #if     defined(KERNEL_PRIVATE)
 
-#if     defined(__arm__) || defined(__arm64__)
+#if     defined(__wasm__)
+static inline void
+OSMemoryBarrier(void)
+{
+	__atomic_thread_fence(__ATOMIC_SEQ_CST);
+}
+#elif   defined(__arm__) || defined(__arm64__)
 static inline void
 OSMemoryBarrier(void)
 {

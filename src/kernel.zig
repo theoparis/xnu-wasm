@@ -3,7 +3,7 @@
 //! Wasm64 kernel entry for XNU/iOS guest execution.
 //! Owns the physical page allocator, Sv48 address space, clean-room AArch64
 //! CPU, Mach-O loader and Darwin syscall dispatch. Real XNU C objects
-//! (compiled by tools/build-xnu-c.sh) are linked into this module.
+//! (compiled by vendor/src/xnu/build.zig) are linked into this module.
 
 const std = @import("std");
 const mmu = @import("mmu.zig");
@@ -54,7 +54,6 @@ var m: mmu.Mmu = undefined;
 var fba: std.heap.FixedBufferAllocator = undefined;
 pub var heap: std.mem.Allocator = undefined;
 
-
 extern fn OSKextParseVersionString(vers: [*:0]const u8) u64;
 extern fn OSKextVersionGetString(version: u64, buffer: ?[*]u8, bufferLength: u32) c_int;
 
@@ -80,6 +79,9 @@ const TTY_HOST_FD: i32 = -2; // /dev/tty, /dev/ttys000: reads host fd 0, writes 
 const NULL_HOST_FD: i32 = -3; // placeholder (e.g. pipe ends): reads EOF, writes are discarded
 var cwd_buf: [1024]u8 = undefined;
 var cwd_len: usize = 1;
+/// TSD base reported as TPIDRRO_EL0 by the clean-room kernel (one zeroed page).
+const TSD_BASE: u64 = 0x0000_0000_8000_0000;
+var tsd_base: u64 = 0;
 var last_blocked: bool = false;
 
 /// Reference counts for real host file descriptors shared by multiple guest
@@ -157,6 +159,11 @@ pub fn init() void {
     anonymous = .empty;
     // MAP_USER_VM_MIN..MAX = 0..2^48
     _ = mmu.page_size;
+    if (phys.allocPages(1)) |pa| {
+        if (m.mapPage(TSD_BASE, pa, mmu.pte_r | mmu.pte_w | mmu.pte_u)) |_| {
+            tsd_base = TSD_BASE;
+        } else |_| {}
+    } else |_| {}
 }
 
 fn allocFd(host_fd: i32) i32 {
@@ -275,8 +282,100 @@ fn errnoToDarwin(e: i32) i32 {
     return e;
 }
 
+fn handleMachTrap(trap: i32) i64 {
+    const a0 = cpu.x[0];
+    const a1 = cpu.x[1];
+    const a2 = cpu.x[2];
+    const a3 = cpu.x[3];
+    const a4 = cpu.x[4];
+    const a5 = cpu.x[5];
+    const page = mmu.page_size;
+    const KERN_SUCCESS: i64 = 0;
+    const KERN_FAILURE: i64 = 5;
+    const vmAlloc = struct {
+        fn run(len_in: u64, fixed_in: u64, prot: u64) ?u64 {
+            const len = std.mem.alignForward(u64, len_in, mmu.page_size);
+            if (len == 0) return 0;
+            const base = if (fixed_in != 0) (fixed_in & ~(mmu.page_size - 1)) else blk: {
+                var va: u64 = USER_BASE + 0x1000_0000;
+                for (anonymous.items) |mp| {
+                    if (va + len > mp.base and va < mp.base + mp.len) va = std.mem.alignForward(u64, mp.base + mp.len, mmu.page_size);
+                }
+                break :blk va;
+            };
+            var i: u64 = 0;
+            while (i < len) : (i += mmu.page_size) {
+                const pa = phys.allocPages(1) catch return null;
+                m.mapPage(base + i, pa, protFlags(@truncate(prot))) catch return null;
+            }
+            if (fixed_in == 0) anonymous.append(heap, .{ .base = base, .len = len, .prot = protFlags(@truncate(prot)) }) catch {};
+            return base;
+        }
+    };
+    switch (trap) {
+        -10, -15 => { // mach_vm_allocate_trap / mach_vm_map_trap
+            const addr_ptr = a1;
+            const requested: u64 = if (addr_ptr != 0) (readGuestU64(addr_ptr) catch 0) else 0;
+            const len = if (trap == -10) a2 else a2;
+            const prot = if (trap == -10) 3 else a5;
+            var fixed = requested;
+            if (trap == -10) {
+                // flags in a3; VM_FLAGS_ANYWHERE not used to choose fixed
+            } else {
+                if ((a4 & 1) != 0) fixed = 0; // VM_FLAGS_ANYWHERE
+            }
+            const base = vmAlloc.run(len, fixed, prot) orelse return KERN_FAILURE;
+            if (addr_ptr != 0) writeGuest(addr_ptr, &std.mem.toBytes(base)) catch {};
+            return KERN_SUCCESS;
+        },
+        -12 => { // mach_vm_deallocate_trap
+            const len = std.mem.alignForward(u64, a2, page);
+            var p: u64 = 0;
+            while (p < len) : (p += page) m.unmapPage((a1 & ~(page - 1)) + p);
+            return KERN_SUCCESS;
+        },
+        -14 => { // mach_vm_protect_trap
+            const len = std.mem.alignForward(u64, a2, page);
+            const base = a1 & ~(page - 1);
+            const flags = protFlags(@truncate(a4));
+            var p: u64 = 0;
+            while (p < len) : (p += page) _ = m.protectPage(base + p, flags);
+            return KERN_SUCCESS;
+        },
+        -11 => { // mach_vm_purgable_control_trap
+            if (a3 != 0) writeGuest(a3, &std.mem.toBytes(@as(i32, 0))) catch {};
+            return KERN_SUCCESS;
+        },
+        -16 => { // mach_port_allocate_trap
+            if (a2 != 0) writeGuest(a2, &std.mem.toBytes(@as(u32, 0x1000 + @as(u32, @truncate(a1))))) catch {};
+            return KERN_SUCCESS;
+        },
+        -18, -19, -20, -21, -22, -23, -24, -25, -40, -41, -42, -43 => return KERN_SUCCESS,
+        -26 => return 0x2000, // mach_reply_port
+        -27 => return 0x103, // thread_self_trap
+        -28 => return 0x101, // task_self_trap
+        -29 => return 0x102, // host_self_trap
+        -31, -47 => return KERN_FAILURE, // mach_msg_trap / mach_msg2_trap
+        -33, -34, -35, -36, -37, -38, -39 => return KERN_SUCCESS, // semaphores
+        -13, -44, -45, -46 => return KERN_SUCCESS,
+        else => {
+            host.log("xnu: unhandled mach trap ", 25);
+            var buf: [96]u8 = undefined;
+            const s = std.fmt.bufPrint(&buf, "{d} pc={x} x0={x} x1={x} x2={x} x3={x}\n", .{ trap, cpu.pc, a0, a1, a2, a3 }) catch "";
+            host.log(s.ptr, s.len);
+            return KERN_FAILURE;
+        },
+    }
+}
+
 fn handleSyscall() bool {
-    const num: u32 = @truncate(if (cpu.x[8] != 0) cpu.x[8] else cpu.x[16]);
+    if ((cpu.x[16] >> 32) == 0xffff_ffff and cpu.x[16] != 0) {
+        const trap: i32 = @bitCast(@as(u32, @truncate(cpu.x[16])));
+        const kr = handleMachTrap(trap);
+        cpu.x[0] = @bitCast(kr);
+        return true;
+    }
+    const num: u32 = @truncate(if (cpu.x[16] != 0) cpu.x[16] else cpu.x[8]);
     const a0 = cpu.x[0];
     const a1 = cpu.x[1];
     const a2 = cpu.x[2];
@@ -497,10 +596,16 @@ fn handleSyscall() bool {
             if (fd < fds.len and isValidHostFd(fds[fd])) {
                 if (fds[fd] == TTY_HOST_FD or fds[fd] == NULL_HOST_FD) {
                     const gfd = allocSpecialFd(fds[fd]);
-                    if (gfd >= 0) ret = gfd else { ret = -24; is_err = true; }
+                    if (gfd >= 0) ret = gfd else {
+                        ret = -24;
+                        is_err = true;
+                    }
                 } else {
                     const gfd = allocFd(fds[fd]);
-                    if (gfd >= 0) ret = gfd else { ret = -24; is_err = true; }
+                    if (gfd >= 0) ret = gfd else {
+                        ret = -24;
+                        is_err = true;
+                    }
                 }
             } else {
                 ret = -9;
@@ -667,6 +772,13 @@ fn handleSyscall() bool {
             ret = 0;
         },
         sys.mprotect => {
+            const len = std.mem.alignForward(u64, a1, mmu.page_size);
+            const base = a0 & ~(mmu.page_size - 1);
+            const flags = protFlags(@truncate(a2));
+            var i: u64 = 0;
+            while (i < len) : (i += mmu.page_size) {
+                _ = m.protectPage(base + i, flags);
+            }
             ret = 0;
         },
         sys.sysctl => {
@@ -916,8 +1028,8 @@ fn handleSyscall() bool {
         },
         else => {
             host.log("xnu: unhandled syscall ", 23);
-            var buf: [16]u8 = undefined;
-            const s = std.fmt.bufPrint(&buf, "{d}\n", .{num}) catch "";
+            var buf: [128]u8 = undefined;
+            const s = std.fmt.bufPrint(&buf, "{d} pc={x} x0={x} x8={x} x16={x}\n", .{ num, cpu.pc, cpu.x[0], cpu.x[8], cpu.x[16] }) catch "";
             host.log(s.ptr, s.len);
             ret = -38;
             is_err = true;
@@ -968,7 +1080,6 @@ fn handleFault() bool {
         m.mapPage(page, pa, mmu.pte_r | mmu.pte_w | mmu.pte_u) catch return false;
         return true;
     }
-    host.log("xnu: unhandled fault\n", 21);
     return false;
 }
 
@@ -1051,8 +1162,7 @@ pub fn loadMachO(data: []const u8, bias: u64) !u64 {
     if (entry_off != 0 or cpu.pc != 0) {
         // Darwin process initial stack: argc, argv[], NULL, envp[] (NULL).
         const stack_page = (USER_STACK + USER_STACK_SIZE - 4096) & ~(mmu.page_size - 1);
-        m.mapPage(stack_page, phys.allocPages(1) catch return error.OutOfMemory,
-            mmu.pte_r | mmu.pte_w | mmu.pte_u) catch return error.OutOfMemory;
+        m.mapPage(stack_page, phys.allocPages(1) catch return error.OutOfMemory, mmu.pte_r | mmu.pte_w | mmu.pte_u) catch return error.OutOfMemory;
         const sp = USER_STACK + USER_STACK_SIZE - 128;
         const argv0 = sp + 64;
         const argv = sp + 16;
@@ -1131,14 +1241,36 @@ export fn xnu_run(budget: usize) u32 {
                 continue;
             },
             .fault => {
-                host.log("xnu: page fault ", 16);
-                var buf: [128]u8 = undefined;
-                const s = std.fmt.bufPrint(&buf, "{x} ({d}) insn={x} pc={x}\n", .{ cpu.ev_fault.addr, @backingInt(cpu.ev_fault.access), cpu.ev_insn, cpu.pc }) catch "";
-                host.log(s.ptr, s.len);
-                if (!handleFault()) return @backingInt(cpu_mod.Event.fault);
+                if (!handleFault()) {
+                    host.log("xnu: unhandled page fault ", 27);
+                    var buf: [128]u8 = undefined;
+                    const s = std.fmt.bufPrint(&buf, "{x} ({d}) insn={x} pc={x}\n", .{ cpu.ev_fault.addr, @backingInt(cpu.ev_fault.access), cpu.ev_insn, cpu.pc }) catch "";
+                    host.log(s.ptr, s.len);
+                    return @backingInt(cpu_mod.Event.fault);
+                }
                 continue;
             },
             .illegal => {
+                const w = cpu.ev_insn;
+                const rt: u5 = @truncate(w & 0x1f);
+                switch (w & ~@as(u32, 0x1f)) {
+                    0xd53bd060 => { // mrs xt, tpidrro_el0
+                        cpu.setR(rt, tsd_base);
+                        cpu.pc += 4;
+                        continue;
+                    },
+                    0xd53be000 => { // mrs xt, cntfrq_el0
+                        cpu.setR(rt, 1_000_000_000);
+                        cpu.pc += 4;
+                        continue;
+                    },
+                    0xd53be020, 0xd53be040, 0xd53be0a0, 0xd53be0c0 => { // counters
+                        cpu.setR(rt, host.clock());
+                        cpu.pc += 4;
+                        continue;
+                    },
+                    else => {},
+                }
                 host.log("xnu: illegal instruction ", 26);
                 var buf: [64]u8 = undefined;
                 const s = std.fmt.bufPrint(&buf, "{x} at {x}\n", .{ cpu.ev_insn, cpu.pc }) catch "";
@@ -1161,9 +1293,15 @@ export fn xnu_get_pc() u64 {
 export fn xnu_get_x0() u64 {
     return cpu.x[0];
 }
-export fn xnu_get_sp() u64 { return cpu.sp; }
-export fn xnu_debug_u64(va: u64) u64 { return m.lookup(va & ~(mmu.page_size - 1)) orelse 0; }
-export fn xnu_debug_x(n: u32) u64 { return cpu.r(@truncate(n)); }
+export fn xnu_get_sp() u64 {
+    return cpu.sp;
+}
+export fn xnu_debug_u64(va: u64) u64 {
+    return m.lookup(va & ~(mmu.page_size - 1)) orelse 0;
+}
+export fn xnu_debug_x(n: u32) u64 {
+    return cpu.r(@truncate(n));
+}
 export fn xnu_debug_read(va: u64) u8 {
     const p = m.hostPtr(va, .read) catch return 0;
     return p[0];

@@ -34,6 +34,8 @@
 #include "i386/cpu_number.h"
 #elif defined (__arm__) || defined (__arm64__)
 #include "arm/cpu_number.h"
+#elif defined (__wasm__)
+#include "wasm/cpu_number.h"
 #else
 #error architecture not supported
 #endif

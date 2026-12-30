@@ -116,7 +116,7 @@ static unsigned char *heap_cur;
 static unsigned char *heap_end;
 static Block *free_list;
 static void *heap_sbrk(size_t size) {
-    long p = SYS(SYS_mmap, 0, size, 3, 0x1000 | 0x2000, -1, 0);
+    long p = SYS(SYS_mmap, 0, size, 3, 0x1000, -1, 0);
     return p < 0 ? NULL : (void *)p;
 }
 void *malloc(size_t size) {
@@ -234,144 +234,154 @@ int puts(const char *s) { return fputs(s, stdout) >= 0 ? fputc('\n', stdout) : -
 int setvbuf(FILE *f, char *b, int mode, size_t sz) { (void)f; (void)b; (void)mode; (void)sz; return 0; }
 
 // ---- formatted output ------------------------------------------------------
-static void fmtOut(FILE *f, const char *fmt, va_list ap) {
-    // Minimal formatter: %s %d %u %x %p %c %% and width/padding
-    for (; *fmt; fmt++) {
-        if (*fmt != '%') { fputc(*fmt, f); continue; }
-        fmt++;
-        if (*fmt == '%') { fputc('%', f); continue; }
-        int zero = 0, width = 0;
-        if (*fmt == '0') { zero = 1; fmt++; }
-        while (*fmt >= '0' && *fmt <= '9') { width = width * 10 + *fmt - '0'; fmt++; }
-        long l = 0;
-        if (*fmt == 'l') { l = 1; fmt++; }
-        if (*fmt == 'h') { fmt++; }
-        char buf[64]; const char *s = buf; int n = 0;
-        switch (*fmt) {
-            case 's': s = va_arg(ap, const char *); if (!s) s = "(null)"; break;
-            case 'c': buf[0] = (char)va_arg(ap, int); buf[1] = 0; s = buf; break;
-            case 'd': case 'i': {
-                long long v = l ? va_arg(ap, long long) : va_arg(ap, int);
-                int neg = v < 0; if (neg) v = -v;
-                int i = 0; do { buf[i++] = '0' + (v % 10); v /= 10; } while (v);
-                if (neg) buf[i++] = '-';
-                buf[i] = 0; for (int j = 0; j < i; j++) n = (n << 8) | (unsigned char)buf[j];
-                s = buf; break;
-            }
-            case 'u': case 'x': case 'X': case 'o': {
-                unsigned long long v = l ? va_arg(ap, unsigned long long) : (unsigned int)va_arg(ap, unsigned int);
-                int base = *fmt == 'x' || *fmt == 'X' ? 16 : (*fmt == 'o' ? 8 : 10);
-                const char *dig = *fmt == 'X' ? "0123456789ABCDEF" : "0123456789abcdef";
-                int i = 0; do { buf[i++] = dig[v % base]; v /= base; } while (v);
-                buf[i] = 0; for (int j = 0; j < i; j++) buf[j] = buf[i - 1 - j];
-                s = buf; break;
-            }
-            case 'p': {
-                unsigned long long v = (unsigned long long)(uintptr_t)va_arg(ap, void *);
-                int i = 0; buf[i++] = '0'; buf[i++] = 'x';
-                do { buf[i++] = "0123456789abcdef"[v % 16]; v /= 16; } while (v);
-                buf[i] = 0; for (int j = 2; j < i; j++) buf[j] = buf[i - 1 - j + 2];
-                s = buf; break;
-            }
-            default: buf[0] = *fmt; buf[1] = 0; s = buf; break;
-        }
-        size_t len = strlen(s);
-        for (int pad = (int)width - (int)len; pad > 0; pad--) fputc(zero ? '0' : ' ', f);
-        fwrite(s, 1, len, f);
-    }
-}
-int vfprintf(FILE *f, const char *fmt, va_list ap) { fmtOut(f, fmt, ap); return 0; }
-int fprintf(FILE *f, const char *fmt, ...) { va_list ap; va_start(ap, fmt); fmtOut(f, fmt, ap); va_end(ap); return 0; }
-int printf(const char *fmt, ...) { va_list ap; va_start(ap, fmt); fmtOut(stdout, fmt, ap); va_end(ap); return 0; }
-int snprintf(char *buf, size_t n, const char *fmt, ...) {
-    va_list ap; va_start(ap, fmt);
-    FILE *f = malloc(sizeof(FILE)); f->fd = -1; f->eof = 0; f->err = 0; f->owns = 0;
-    // render via a memory stream
-    size_t pos = 0;
-    for (; *fmt && pos + 1 < n; fmt++) {
-        if (*fmt != '%') { buf[pos++] = *fmt; continue; }
-        fmt++;
-        if (*fmt == '%') { buf[pos++] = '%'; continue; }
-        int zero = 0, width = 0;
-        if (*fmt == '0') { zero = 1; fmt++; }
-        while (*fmt >= '0' && *fmt <= '9') { width = width * 10 + *fmt - '0'; fmt++; }
-        int l = 0; if (*fmt == 'l') { l = 1; fmt++; } if (*fmt == 'h') fmt++;
-        char tmp[64]; const char *s = tmp;
-        switch (*fmt) {
-            case 's': s = va_arg(ap, const char *); if (!s) s = "(null)"; break;
-            case 'c': tmp[0] = (char)va_arg(ap, int); tmp[1] = 0; s = tmp; break;
-            case 'd': case 'i': {
-                long long v = l ? va_arg(ap, long long) : va_arg(ap, int);
-                int neg = v < 0; if (neg) v = -v; int i = 0;
-                do { tmp[i++] = '0' + (v % 10); v /= 10; } while (v);
-                if (neg) tmp[i++] = '-'; tmp[i] = 0;
-                for (int j = 0; j < i; j++) tmp[j] = tmp[i - 1 - j];
-                s = tmp; break;
-            }
-            case 'u': case 'x': case 'X': case 'o': {
-                unsigned long long v = l ? va_arg(ap, unsigned long long) : (unsigned int)va_arg(ap, unsigned int);
-                int base = *fmt == 'x' || *fmt == 'X' ? 16 : (*fmt == 'o' ? 8 : 10);
-                const char *dig = *fmt == 'X' ? "0123456789ABCDEF" : "0123456789abcdef";
-                int i = 0; do { tmp[i++] = dig[v % base]; v /= base; } while (v);
-                tmp[i] = 0; for (int j = 0; j < i; j++) tmp[j] = tmp[i - 1 - j];
-                s = tmp; break;
-            }
-            case 'p': {
-                unsigned long long v = (unsigned long long)(uintptr_t)va_arg(ap, void *);
-                int i = 0; tmp[i++] = '0'; tmp[i++] = 'x';
-                do { tmp[i++] = "0123456789abcdef"[v % 16]; v /= 16; } while (v);
-                tmp[i] = 0; for (int j = 2; j < i; j++) tmp[j] = tmp[i - 1 - j + 2];
-                s = tmp; break;
-            }
-            default: tmp[0] = *fmt; tmp[1] = 0; s = tmp; break;
-        }
-        size_t len = strlen(s);
-        for (int pad = width - (int)len; pad > 0 && pos + 1 < n; pad--) buf[pos++] = zero ? '0' : ' ';
-        while (len-- && pos + 1 < n) buf[pos++] = *s++;
-    }
-    buf[pos] = 0; free(f); va_end(ap); return (int)pos;
-}
-int sprintf(char *buf, const char *fmt, ...) {
-    va_list ap; va_start(ap, fmt);
-    // snprintf with unbounded n
-    int r = vsnprintf(buf, (size_t)-1, fmt, ap); va_end(ap); return r;
-}
-int vsnprintf(char *buf, size_t n, const char *fmt, va_list ap) {
-    size_t pos = 0;
-    for (; *fmt && pos + 1 < n; fmt++) {
-        if (*fmt != '%') { buf[pos++] = *fmt; continue; }
-        fmt++;
-        if (*fmt == '%') { buf[pos++] = '%'; continue; }
-        int width = 0; while (*fmt >= '0' && *fmt <= '9') { width = width * 10 + *fmt - '0'; fmt++; }
-        if (*fmt == 'l' || *fmt == 'h') fmt++;
-        const char *s = "";
-        char tmp[64];
-        switch (*fmt) {
-            case 's': s = va_arg(ap, const char *); break;
-            case 'd': case 'i': {
-                int v = va_arg(ap, int); int i = 0; int neg = v < 0; if (neg) v = -v;
-                do { tmp[i++] = '0' + v % 10; v /= 10; } while (v);
-                if (neg) tmp[i++] = '-'; tmp[i] = 0;
-                for (int j = 0; j < i; j++) tmp[j] = tmp[i - 1 - j]; s = tmp; break;
-            }
-            case 'u': case 'x': case 'X': {
-                unsigned int v = va_arg(ap, unsigned int);
-                int base = *fmt == 'u' ? 10 : 16; const char *d = *fmt == 'X' ? "0123456789ABCDEF" : "0123456789abcdef";
-                int i = 0; do { tmp[i++] = d[v % base]; v /= base; } while (v);
-                tmp[i] = 0; for (int j = 0; j < i; j++) tmp[j] = tmp[i - 1 - j]; s = tmp; break;
-            }
-            case 'c': tmp[0] = (char)va_arg(ap, int); tmp[1] = 0; s = tmp; break;
-            default: tmp[0] = *fmt; tmp[1] = 0; s = tmp; break;
-        }
-        (void)width;
-        while (*s && pos + 1 < n) buf[pos++] = *s++;
-    }
-    buf[pos] = 0; return (int)pos;
+// Shared printf engine. Flags: '-' left, '0' pad, '+' sign, ' ' space.
+// Width and precision support literal digits or '*' (taken from ap).
+// Length modifiers l/ll/h/hh/z/j/t are accepted and select 32 vs 64-bit
+// integer extraction.
+static void fmtInt(char *out, int *len, unsigned long long v, int neg,
+                    int base, int upper, int width, int prec, int left,
+                    int zero, int sign_ch, int alt) {
+    char dig[32];
+    const char *d = upper ? "0123456789ABCDEF" : "0123456789abcdef";
+    int n = 0;
+    if (v == 0 && prec != 0) dig[n++] = '0';
+    while (v) { dig[n++] = d[v % (unsigned)base]; v /= (unsigned)base; }
+    int digits = n;
+    int pad_prec = prec > digits ? prec - digits : 0;
+    int total = digits + pad_prec + (neg || sign_ch ? 1 : 0) + (alt ? 2 : 0);
+    int pad = width > total ? width - total : 0;
+
+    if (!left && !zero) for (int i = 0; i < pad; i++) out[(*len)++] = ' ';
+    if (neg) out[(*len)++] = '-';
+    else if (sign_ch) out[(*len)++] = (char)sign_ch;
+    if (alt) { out[(*len)++] = '0'; out[(*len)++] = (char)(upper ? 'X' : 'x'); }
+    if (!left && zero && prec < 0) for (int i = 0; i < pad; i++) out[(*len)++] = '0';
+    for (int i = 0; i < pad_prec; i++) out[(*len)++] = '0';
+    for (int i = digits - 1; i >= 0; i--) out[(*len)++] = dig[i];
+    if (left) for (int i = 0; i < pad; i++) out[(*len)++] = ' ';
 }
 
+// Render fmt with ap into a callback (either a buffer or a FILE*).
+// Returns the number of characters that would have been written.
+#define FMT_EMIT(ch) do { if (buf) { if (pos + 1 < cap) buf[pos] = (char)(ch); } else fputc((ch), f); pos++; } while (0)
+
+static int fmtCore(char *buf, size_t cap, FILE *f, const char *fmt, va_list ap) {
+    size_t pos = 0;
+    for (; *fmt; fmt++) {
+        if (*fmt != '%') { FMT_EMIT(*fmt); continue; }
+        fmt++;
+        if (*fmt == '%') { FMT_EMIT('%'); continue; }
+        int left = 0, zero = 0, plus = 0, space = 0, alt = 0;
+        for (;;) {
+            switch (*fmt) {
+                case '-': left = 1; fmt++; continue;
+                case '0': zero = 1; fmt++; continue;
+                case '+': plus = 1; fmt++; continue;
+                case ' ': space = 1; fmt++; continue;
+                case '#': alt = 1; fmt++; continue;
+            }
+            break;
+        }
+        int width = 0;
+        if (*fmt == '*') { width = va_arg(ap, int); fmt++; if (width < 0) { left = 1; width = -width; } }
+        else while (*fmt >= '0' && *fmt <= '9') { width = width * 10 + (*fmt - '0'); fmt++; }
+        int prec = -1;
+        if (*fmt == '.') {
+            fmt++; prec = 0;
+            if (*fmt == '*') { prec = va_arg(ap, int); fmt++; }
+            else while (*fmt >= '0' && *fmt <= '9') { prec = prec * 10 + (*fmt - '0'); fmt++; }
+        }
+        int lng = 0;
+        for (;;) {
+            if (*fmt == 'l') { lng++; fmt++; }
+            else if (*fmt == 'h') { fmt++; }
+            else if (*fmt == 'z' || *fmt == 'j' || *fmt == 't') { lng = 1; fmt++; }
+            else break;
+        }
+        char tmp[512];
+        int tlen = 0;
+        switch (*fmt) {
+            case 's': {
+                const char *s = va_arg(ap, const char *);
+                if (!s) s = "(null)";
+                int slen = 0;
+                if (prec >= 0) { while (slen < prec && s[slen]) slen++; }
+                else while (s[slen]) slen++;
+                int pad = width > slen ? width - slen : 0;
+                if (!left) for (int i = 0; i < pad; i++) FMT_EMIT(' ');
+                for (int i = 0; i < slen; i++) FMT_EMIT(s[i]);
+                if (left) for (int i = 0; i < pad; i++) FMT_EMIT(' ');
+                continue;
+            }
+            case 'c': {
+                int c = va_arg(ap, int);
+                int pad = width > 1 ? width - 1 : 0;
+                if (!left) for (int i = 0; i < pad; i++) FMT_EMIT(' ');
+                FMT_EMIT(c);
+                if (left) for (int i = 0; i < pad; i++) FMT_EMIT(' ');
+                continue;
+            }
+            case 'd': case 'i': {
+                long long v = lng ? va_arg(ap, long long) : (long long)va_arg(ap, int);
+                int neg = v < 0;
+                unsigned long long uv = neg ? (unsigned long long)(-(v + 1)) + 1 : (unsigned long long)v;
+                fmtInt(tmp, &tlen, uv, neg, 10, 0, width, prec, left, zero, plus ? '+' : (space ? ' ' : 0), 0);
+                for (int i = 0; i < tlen; i++) FMT_EMIT(tmp[i]);
+                continue;
+            }
+            case 'u': case 'x': case 'X': case 'o': {
+                unsigned long long v = lng ? va_arg(ap, unsigned long long) : (unsigned long long)va_arg(ap, unsigned int);
+                int base = (*fmt == 'x' || *fmt == 'X') ? 16 : (*fmt == 'o' ? 8 : 10);
+                fmtInt(tmp, &tlen, v, 0, base, *fmt == 'X', width, prec, left, zero, 0, alt);
+                for (int i = 0; i < tlen; i++) FMT_EMIT(tmp[i]);
+                continue;
+            }
+            case 'p': {
+                unsigned long long v = (unsigned long long)(uintptr_t)va_arg(ap, void *);
+                fmtInt(tmp, &tlen, v, 0, 16, 0, width, prec, left, zero, 0, 1);
+                for (int i = 0; i < tlen; i++) FMT_EMIT(tmp[i]);
+                continue;
+            }
+            default:
+                if (*fmt) FMT_EMIT(*fmt);
+                continue;
+        }
+    }
+    if (buf) { if (pos < cap) buf[pos] = 0; else if (cap) buf[cap - 1] = 0; }
+    return (int)pos;
+}
+
+int vfprintf(FILE *f, const char *fmt, va_list ap) { return fmtCore(NULL, 0, f, fmt, ap); }
+int fprintf(FILE *f, const char *fmt, ...) { va_list ap; va_start(ap, fmt); int r = fmtCore(NULL, 0, f, fmt, ap); va_end(ap); return r; }
+int printf(const char *fmt, ...) { va_list ap; va_start(ap, fmt); int r = fmtCore(NULL, 0, stdout, fmt, ap); va_end(ap); return r; }
+int vprintf(const char *fmt, va_list ap) { return fmtCore(NULL, 0, stdout, fmt, ap); }
+int snprintf(char *buf, size_t n, const char *fmt, ...) { va_list ap; va_start(ap, fmt); int r = fmtCore(buf, n, NULL, fmt, ap); va_end(ap); return r; }
+int vsnprintf(char *buf, size_t n, const char *fmt, va_list ap) { return fmtCore(buf, n, NULL, fmt, ap); }
+int sprintf(char *buf, const char *fmt, ...) { va_list ap; va_start(ap, fmt); int r = fmtCore(buf, (size_t)-1, NULL, fmt, ap); va_end(ap); return r; }
+int vsprintf(char *buf, const char *fmt, va_list ap) { return fmtCore(buf, (size_t)-1, NULL, fmt, ap); }
+
 // ---- process / syscalls ----------------------------------------------------
+extern int main(int, char **, char **);
+void exit(int code);
+void _exit(int code);
+extern void (*const __xnu_mod_init_start)(void) __asm__("section$start$__DATA$__mod_init_func");
+extern void (*const __xnu_mod_init_end)(void) __asm__("section$end$__DATA$__mod_init_func");
+
 static char *xnu_empty_environ[2] = { "TERM=xterm-256color", 0 };
 char **environ = xnu_empty_environ;
+
+// Process entry called by _start (host/guest/crt1.S) with sp pointing at
+// argc, argv[...], envp[...] as XNU lays them out on the initial stack.
+void _start_c(long *p) {
+    int argc = (int)p[0];
+    char **argv = (char **)(p + 1);
+    char **envp = argv + argc + 1;
+    if (envp && envp[0]) environ = envp;
+    for (void (*const *f)(void) = &__xnu_mod_init_start; f < &__xnu_mod_init_end; f++) {
+        if (*f) (*f)();
+    }
+    exit(main(argc, argv, envp));
+}
 void _exit(int code) { SYS(SYS_exit, code); __builtin_unreachable(); }
 void exit(int code) { _exit(code); }
 int getpid(void) { return (int)SYS(SYS_getpid); }
@@ -382,7 +392,30 @@ int getgid(void) { return (int)SYS(SYS_getgid); }
 int getegid(void) { return (int)SYS(SYS_getegid); }
 int getpgrp(void) { return (int)SYS(SYS_getpgid, 0); }
 int setpgid(int pid, int pgid) { return (int)SYS(SYS_setpgid, pid, pgid); }
-int fork(void) { return (int)SYS(SYS_fork); }
+// Darwin arm64 fork: the child resumes from the syscall with x0 = child pid and
+// x1 = 1; libc must turn that into a 0 return for the child.
+static int xnu_fork(void) {
+    register long x16 __asm__("x16") = SYS_fork;
+    register long x0 __asm__("x0") = 0;
+    register long x1 __asm__("x1") = 0;
+    register long x2 __asm__("x2") = 0;
+    register long x3 __asm__("x3") = 0;
+    register long x4 __asm__("x4") = 0;
+    register long x5 __asm__("x5") = 0;
+    unsigned long nzcv;
+    __asm__ volatile("svc #0x80\n\tmrs %6, nzcv"
+                     : "+r"(x0), "+r"(x1), "+r"(x2), "+r"(x3), "+r"(x4), "+r"(x5), "=r"(nzcv)
+                     : "r"(x16)
+                     : "memory", "cc");
+    (void)x2; (void)x3; (void)x4; (void)x5;
+    if ((nzcv & (1UL << 29)) != 0) {
+        errno = (int)x0;
+        return -1;
+    }
+    if (x1 == 1) return 0;
+    return (int)x0;
+}
+int fork(void) { return xnu_fork(); }
 int execve(const char *p, char *const *a, char *const *e) { return (int)SYS(SYS_execve, p, a, e); }
 int nice(int n) { return (int)SYS(SYS_nice, n); }
 int umask(int m) { return (int)SYS(SYS_umask, m); }
@@ -539,3 +572,35 @@ int _toupper(int c) { return c; }
 int __toupper(int c) { return c; }
 int ___toupper(int c) { return c; }
 int ____toupper(int c) { return c; }
+
+// ---- process / signals additions -------------------------------------------
+typedef int pid_t;
+pid_t wait4(int pid, int *status, int options, void *rusage) {
+    return (pid_t)SYS(SYS_wait4, pid, status, options, rusage);
+}
+pid_t waitpid(int pid, int *status, int options) {
+    return wait4(pid, status, options, NULL);
+}
+pid_t wait(int *status) {
+    return wait4(-1, status, 0, NULL);
+}
+pid_t setsid(void) { return (pid_t)SYS(SYS_setsid); }
+int execv(const char *p, char *const *a) {
+    return execve(p, a, environ);
+}
+int execl(const char *p, const char *a0, ...) {
+    char *argv[32]; int i = 0;
+    va_list ap; va_start(ap, a0);
+    argv[i++] = (char *)a0;
+    while (i < 31) { char *x = va_arg(ap, char *); argv[i++] = x; if (!x) break; }
+    va_end(ap);
+    return execve(p, argv, environ);
+}
+int sigemptyset(void *s) { if (s) memset(s, 0, 4); return 0; }
+int sigemptyset_np(void *s) { return sigemptyset(s); }
+int sigaddset(void *s, int sig) { if (s) *(unsigned int *)s |= 1u << ((sig - 1) & 31); return 0; }
+int sigfillset(void *s) { if (s) *(unsigned int *)s = 0xffffffffu; return 0; }
+int sigdelset(void *s, int sig) { if (s) *(unsigned int *)s &= ~(1u << ((sig - 1) & 31)); return 0; }
+int sigismember(const void *s, int sig) { return s ? (int)((*(const unsigned int *)s >> ((sig - 1) & 31)) & 1) : 0; }
+int sigmask(int sig) { return 1 << ((sig - 1) & 31); }
+int getpagesize(void) { return 4096; }

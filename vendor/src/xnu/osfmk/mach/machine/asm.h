@@ -33,7 +33,7 @@
 #include "mach/i386/asm.h"
 #elif defined (__arm__) 
 #include "mach/arm/asm.h"
-#elif defined(__arm64__)
+#elif (defined(__arm64__) || defined(__wasm__))
 #include "mach/arm64/asm.h"
 #else
 #error architecture not supported

@@ -386,4 +386,3 @@ paniclog_handle_3->YieldBuffer((uint32_t)strlen(buff));
  
 paniclog_handle_3->SetActive();
 ```
-

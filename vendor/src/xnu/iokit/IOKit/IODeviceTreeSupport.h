@@ -80,8 +80,9 @@ enum {
 LIBKERN_RETURNS_RETAINED OSCollectionIterator * IODTFindMatchingEntries( IORegistryEntry * from,
     IOOptionBits options, const char * keys );
 
-#if !defined(__arm64__)
+#if !defined(__arm64__) && !defined(__wasm__)
 typedef SInt32 (*IODTCompareAddressCellFunc)
+
 (UInt32 cellCount, UInt32 left[], UInt32 right[]);
 #else
 typedef SInt64 (*IODTCompareAddressCellFunc)

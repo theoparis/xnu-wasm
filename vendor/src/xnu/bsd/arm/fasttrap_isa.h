@@ -31,7 +31,7 @@
 #define _ARM_FASTTRAP_ISA_H
 #define _FASTTRAP_ISA_H
 
-#if defined (__arm__) || defined (__arm64__)
+#if defined (__arm__) || (defined(__arm64__) || defined(__wasm__))
 
 #include <sys/types.h>
 #include <stdint.h>
@@ -84,7 +84,7 @@ typedef struct fasttrap_machtp {
 #define FASTTRAP_T_LDR_PC_IMMED                 13
 #define FASTTRAP_T_VLDR_PC_IMMED                14
 #define FASTTRAP_T_CB_N_Z                       15
-#if defined(__arm64__)
+#if (defined(__arm64__) || defined(__wasm__))
 #define FASTTRAP_T_ARM64_STANDARD_FUNCTION_ENTRY 16     /* stp fp, lr, [sp, #-16]! */
 #define FASTTRAP_T_ARM64_LDR_S_PC_REL           17
 #define FASTTRAP_T_ARM64_LDR_W_PC_REL           18
@@ -117,7 +117,7 @@ typedef struct fasttrap_machtp {
 #define FASTTRAP_ARM_RET_INSTR   0xe7ffdefb
 #define FASTTRAP_THUMB_RET_INSTR 0xdefb
 
-#elif defined (__arm64__)
+#elif (defined(__arm64__) || defined(__wasm__))
 #define FASTTRAP_ARM32_INSTR       0xe7ffdefc
 #define FASTTRAP_THUMB32_INSTR     0xdefc
 #define FASTTRAP_ARM64_INSTR       0xe7eeee7e
@@ -157,7 +157,7 @@ typedef struct fasttrap_machtp {
 #define FASTTRAP_ENTRY_AFRAMES          5
 #define FASTTRAP_OFFSET_AFRAMES         5
 
-#if defined(__arm64__)
+#if (defined(__arm64__) || defined(__wasm__))
 #define FASTTRAP_ARM64_OP_VALUE_FUNC_ENTRY      0xa9bf7bfd /* stp fp, lr, [sp, #-16]! */
 
 #define FASTTRAP_ARM64_OP_MASK_LDR_S_PC_REL     0xff000000 /* Bits to check for ldr St, label */

@@ -1,0 +1,16 @@
+#
+# Copyright (c) 2026 xnu-unkernel contributors
+# SPDX-License-Identifier: APSL-2.0
+#
+# Machine configuration for the WebAssembly (wasm64) unkernel: XNU runs as
+# one wasm module, Darwin/arm64 user space runs on kwemu.  The tags this
+# build selects are listed in xnu-unkernel's scripts/conf/tags.
+#
+######################################################################
+#
+machine		"wasm"						# <wasm>
+
+makeoptions	OSFMK_MACHINE = "wasm"				# <mach>
+
+options   CONFIG_VNODES=1024		# <small>
+options	  CONFIG_MACH_APPROXIMATE_TIME

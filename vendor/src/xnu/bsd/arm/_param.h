@@ -5,7 +5,7 @@
 #ifndef _ARM__PARAM_H_
 #define _ARM__PARAM_H_
 
-#if defined (__arm__) || defined (__arm64__)
+#if defined (__arm__) || (defined(__arm64__) || defined(__wasm__))
 
 #include <arm/_types.h>
 

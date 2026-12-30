@@ -475,7 +475,10 @@ disable_code_signing_feature(
 	__asm__ volatile ("dmb ish" ::: "memory");
 #elif defined(__x86_64__)
 	__asm__ volatile ("mfence" ::: "memory");
+#elif defined(__wasm__)
+	__atomic_thread_fence(__ATOMIC_SEQ_CST);
 #else
+
 #error "Unknown platform -- fence instruction unavailable"
 #endif
 }

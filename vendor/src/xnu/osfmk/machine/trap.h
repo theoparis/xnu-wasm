@@ -32,10 +32,17 @@
 #include "i386/trap.h"
 #elif defined (__arm__) || defined (__arm64__)
 #include "arm/trap.h"
+#elif defined (__wasm__)
+#include "wasm/trap.h"
 #else
 #error architecture not supported
 #endif
 
+#if defined(__wasm__)
+#define ml_trap_pin_value_1(a)          ((void)(a))
+#define ml_trap_pin_value_2(a, b)       ((void)(a), (void)(b))
+#define ml_trap_pin_value_3(a, b, c)    ((void)(a), (void)(b), (void)(c))
+#else
 #define ml_trap_pin_value_1(a) ({ \
 	register long _a __asm__(ML_TRAP_REGISTER_1) = (long)(a);               \
                                                                                 \
@@ -54,6 +61,7 @@
                                                                                 \
 	__asm__ __volatile__ ("" : "+r"(_a), "+r"(_b), "+r"(_c));               \
 })
+#endif /* __wasm__ */
 
 #ifndef __BUILDING_XNU_LIB_UNITTEST__
 

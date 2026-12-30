@@ -32,11 +32,26 @@
 #define __PLACE_IN_SECTION(__segment__section) \
 	__attribute__((used, section(__segment__section)))
 
+#if defined(__wasm__)
+/*
+ * wasm-ld defines __start_X/__stop_X only for sections whose name is a C
+ * identifier, so a section the kernel iterates is named seg and sect
+ * pasted together ("__DATA" "__percpu" -> "__DATA__percpu").  Segment
+ * bounds come from the wasm machine layer.
+ */
+#define __XNU_SEGSECT(seg, sect)       seg sect
+#define __SEGMENT_START_SYM(seg)       asm("__wasm_segment_start" seg)
+#define __SEGMENT_END_SYM(seg)         asm("__wasm_segment_end" seg)
+#define __SECTION_START_SYM(seg, sect) asm("__start_" seg sect)
+#define __SECTION_END_SYM(seg, sect)   asm("__stop_" seg sect)
+#else
+#define __XNU_SEGSECT(seg, sect)       seg "," sect
 #define __SEGMENT_START_SYM(seg)       asm("segment$start$" seg)
 #define __SEGMENT_END_SYM(seg)         asm("segment$end$" seg)
 
 #define __SECTION_START_SYM(seg, sect) asm("section$start$" seg "$" sect)
 #define __SECTION_END_SYM(seg, sect)   asm("section$end$" seg "$" sect)
+#endif
 
 #if defined(__arm64__) || defined (__x86_64__)
 

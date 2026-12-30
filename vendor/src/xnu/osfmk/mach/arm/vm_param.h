@@ -36,9 +36,9 @@
 #ifndef _MACH_ARM_VM_PARAM_H_
 #define _MACH_ARM_VM_PARAM_H_
 
-#if defined (__arm__) || defined (__arm64__)
+#if defined (__arm__) || (defined(__arm64__) || defined(__wasm__))
 
-#if defined(XNU_KERNEL_PRIVATE) && defined(__arm64__)
+#if defined(XNU_KERNEL_PRIVATE) && (defined(__arm64__) || defined(__wasm__))
 #include <arm64/proc_reg.h>
 #endif
 
@@ -58,7 +58,7 @@
 
 #ifdef  __arm__
 #define PAGE_SHIFT_CONST        12
-#elif defined(__arm64__)
+#elif (defined(__arm64__) || defined(__wasm__))
 extern int PAGE_SHIFT_CONST;
 #else
 #error Unsupported arch
@@ -126,7 +126,7 @@ extern int PAGE_SHIFT_CONST;
 #define MACH_VM_MIN_ADDRESS     ((mach_vm_offset_t) 0)
 #define MACH_VM_MAX_ADDRESS     ((mach_vm_offset_t) VM_MAX_ADDRESS)
 
-#elif defined (__arm64__)
+#elif (defined(__arm64__) || defined(__wasm__))
 
 #define VM_MIN_ADDRESS          ((vm_address_t) 0x0000000000000000ULL)
 #define VM_MAX_ADDRESS          ((vm_address_t) 0x00000000F0000000ULL)
@@ -176,7 +176,7 @@ extern int PAGE_SHIFT_CONST;
 #define VM_MAX_KERNEL_ADDRESS   ((vm_address_t) 0xFFFEFFFF)
 #define VM_HIGH_KERNEL_WINDOW   ((vm_address_t) 0xFFFE0000)
 
-#elif defined (__arm64__)
+#elif (defined(__arm64__) || defined(__wasm__))
 /*
  * kalloc() parameters:
  *
@@ -280,7 +280,7 @@ extern int PAGE_SHIFT_CONST;
 
 #define VM_MIN_KERNEL_AND_KEXT_ADDRESS  VM_MIN_KERNEL_ADDRESS
 
-#if defined (__arm64__)
+#if (defined(__arm64__) || defined(__wasm__))
 /* Top-Byte-Ignore */
 #define ARM_TBI_USER_MASK        (0xFF00000000000000ULL)
 #define VM_USER_STRIP_TBI(_v)    ((typeof (_v))(((uintptr_t)(_v)) &~ (ARM_TBI_USER_MASK)))
@@ -289,7 +289,7 @@ extern int PAGE_SHIFT_CONST;
 #endif /* __arm64__ */
 
 
-#if __arm64__
+#if (__arm64__ || __wasm__)
 
 #if XNU_KERNEL_PRIVATE
 #define VM_KERNEL_STRIP_MASK            (-1ULL << (64 - T1SZ_BOOT))
@@ -405,7 +405,7 @@ extern uint64_t                 gDramBase, gDramSize;
  */
 #if defined (__arm__)
 #define VM_KERNEL_LINK_ADDRESS  ((vm_address_t) 0x80000000)
-#elif defined (__arm64__)
+#elif (defined(__arm64__) || defined(__wasm__))
 /* VM_KERNEL_LINK_ADDRESS defined in makedefs/MakeInc.def for arm64 platforms */
 #else
 #error architecture not supported

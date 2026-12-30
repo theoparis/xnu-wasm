@@ -33,7 +33,8 @@
 #ifdef KERNEL_PRIVATE
 #if defined (__i386__) || defined (__x86_64__)
 #include "i386/cpu_capabilities.h"
-#elif defined (__arm__) || defined (__arm64__)
+#elif defined (__arm__) || defined (__arm64__) || defined (__wasm__)
+/* wasm: the commpage is part of the arm64 user ABI that kwemu runs */
 #include "arm/cpu_capabilities.h"
 #else
 #error architecture not supported

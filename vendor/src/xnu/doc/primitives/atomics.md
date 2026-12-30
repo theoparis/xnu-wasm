@@ -22,7 +22,6 @@ Note: Linux has thorough documentation around memory barriers
 (Documentation/memory-barriers.txt), some of which is Linux specific,
 but most is not and is a valuable read.
 
-
 Vocabulary
 ----------
 
@@ -32,7 +31,6 @@ by C11 as relaxed, consume, acquire, release, acq\_rel and seq\_cst.
 `os_atomic` also tries to make the distinction between compiler **barriers**
 (which limit how much the compiler can reorder code), and memory **fences**.
 
-
 The dangers and pitfalls of C11's `<stdatomic.h>`
 -------------------------------------------------
 
@@ -41,18 +39,17 @@ to modern C, in the purest C tradition, it is a sharp tool.
 
 By default, C11 comes with two variants of each atomic "operation":
 
-- an *explicit* variant where memory orderings can be specified,
-- a regular variant which is equivalent to the former with the *seq_cst*
+- an _explicit_ variant where memory orderings can be specified,
+- a regular variant which is equivalent to the former with the _seq_cst_
   memory ordering.
 
 When an `_Atomic` qualified variable is accessed directly without using
 any `atomic_*_explicit()` operation, then the compiler will generate the
-matching *seq_cst* atomic operations on your behalf.
+matching _seq_cst_ atomic operations on your behalf.
 
 The sequentially consistent world is extremely safe from a lot of compiler
 and hardware reorderings and optimizations, which is great, but comes with
 a huge cost in terms of memory barriers.
-
 
 It seems very tempting to use `atomic_*_explicit()` functions with explicit
 memory orderings, however, the compiler is entitled to perform a number of
@@ -88,7 +85,6 @@ Into this, which obviously defeats the entire purpose of `progress`:
     }
 ```
 
-
 How `os_atomic_*` tries to address `<stdatomic.h>` pitfalls
 -----------------------------------------------------------
 
@@ -114,7 +110,6 @@ How `os_atomic_*` tries to address `<stdatomic.h>` pitfalls
    correspond to the requested memory ordering (using
    `atomic_signal_fence()`).
 
-
 Best practices for the use of atomics in XNU
 --------------------------------------------
 
@@ -128,19 +123,17 @@ For most generic code, the `os_atomic_*` functions from
 - compiler coalescing / reordering is desired (refcounting
   implementations may desire this for example).
 
-
 Qualifying atomic variables with `_Atomic` or even
 `_Atomic volatile` is encouraged, however authors must
 be aware that a direct access to this variable will
 result in quite heavy memory barriers.
 
-The *consume* memory ordering should not be used
-(See *dependency* memory order later in this documentation).
+The _consume_ memory ordering should not be used
+(See _dependency_ memory order later in this documentation).
 
 **Note**: `<libkern/OSAtomic.h>` provides a bunch of legacy
 atomic interfaces, but this header is considered obsolete
 and these functions should not be used in new code.
-
 
 High level overview of `os_atomic_*` interfaces
 -----------------------------------------------
@@ -187,10 +180,10 @@ For any such operation, two variants exist:
 
 - `os_atomic_${op}_orig` (for example `os_atomic_add_orig`)
   which returns the value stored at the specified location
-  *before* the atomic operation took place
+  _before_ the atomic operation took place
 - `os_atomic_${op}` (for example `os_atomic_add`) which
   returns the value stored at the specified location
-  *after* the atomic operation took place
+  _after_ the atomic operation took place
 
 This convention is picked for two reasons:
 
@@ -323,26 +316,26 @@ again:
     });
 ```
 
-### the *dependency* memory order
+### the _dependency_ memory order
 
-Because the C11 *consume* memory order is broken in various ways,
+Because the C11 _consume_ memory order is broken in various ways,
 most compilers, clang included, implement it as an equivalent
 for `memory_order_acquire`. However, its concept is useful
 for certain algorithms.
 
 As an attempt to provide a replacement for this, `<os/atomic_private.h>`
-implements an entirely new *dependency* memory ordering.
+implements an entirely new _dependency_ memory ordering.
 
 The purpose of this ordering is to provide a relaxed load followed by an
 implicit compiler barrier, that can be used as a root for a chain of hardware
 dependencies that would otherwise pair with store-releases done at this address,
-very much like the *consume* memory order is intended to provide.
+very much like the _consume_ memory order is intended to provide.
 
-However, unlike the *consume* memory ordering where the compiler had to follow
-the dependencies, the *dependency* memory ordering relies on explicit
+However, unlike the _consume_ memory ordering where the compiler had to follow
+the dependencies, the _dependency_ memory ordering relies on explicit
 annotations of when the dependencies are expected:
 
-- loads through a pointer loaded with a *dependency* memory ordering
+- loads through a pointer loaded with a _dependency_ memory ordering
   will provide a hardware dependency,
 
 - dependencies may be injected into other loads not performed through this
@@ -402,7 +395,7 @@ There are 4 interfaces involved with hardware dependencies:
    (release, acq\_rel or seq\_cst),
 
 2. `os_atomic_inject_dependency` can be used to inject the dependency provided
-   by a *dependency* load, or any other value that has had a dependency
+   by a _dependency_ load, or any other value that has had a dependency
    injected,
 
 3. `os_atomic_load_with_dependency_on` to do an otherwise related relaxed load
@@ -410,7 +403,6 @@ There are 4 interfaces involved with hardware dependencies:
 
 4. `os_atomic_make_dependency` to create an opaque token out of a given
    dependency root to inject into multiple loads.
-
 
 **Note**: this technique is NOT safe when the compiler can reason about the
 pointers that you are manipulating, for example if the compiler can know that

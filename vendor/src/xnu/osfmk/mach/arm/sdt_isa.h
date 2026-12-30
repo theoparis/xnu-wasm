@@ -32,7 +32,7 @@
 
 #include <stdint.h>
 
-#if defined(__arm64__)
+#if (defined(__arm64__) || defined(__wasm__))
 
 /*
  * Only define when testing.  This makes the calls into actual calls to

@@ -292,7 +292,7 @@ __xnu_struct_size_precondition(s2, n, "read overflow (second argument)")
 	extern int __xnu_bcmp(
 		const void * __sized_by(n),
 		const void * __sized_by(n),
-		size_t n) __asm("_bcmp");
+		size_t n) __asm(__XNU_SYM_PREFIX "bcmp");
 
 	__xnu_struct_size_check(s1, n, read);
 	__xnu_struct_size_check(s2, n, read);
@@ -318,7 +318,7 @@ __xnu_struct_size_precondition(s2, n, "read overflow (second argument)")
 	extern int __xnu_memcmp(
 		const void *__sized_by(n),
 		const void *__sized_by(n),
-		size_t n) __asm("_memcmp");
+		size_t n) __asm(__XNU_SYM_PREFIX "memcmp");
 
 	__xnu_struct_size_check(s1, n, read);
 	__xnu_struct_size_check(s2, n, read);
@@ -354,7 +354,7 @@ __xnu_struct_size_precondition(s, n, "write overflow")
 {
 	extern void __xnu_bzero(
 		const void *__sized_by(n),
-		size_t n) __asm("_bzero");
+		size_t n) __asm(__XNU_SYM_PREFIX "bzero");
 
 	__xnu_struct_size_check(s, n, write);
 #if __has_builtin(__builtin_bzero)
@@ -379,7 +379,7 @@ __xnu_object_size_precondition(s, n, "write overflow")
 	extern void __xnu_memset(
 		void *__sized_by(n),
 		int,
-		size_t n) __asm("_memset");
+		size_t n) __asm(__XNU_SYM_PREFIX "memset");
 
 	__xnu_object_size_check(s, n, write);
 #if __has_builtin(__builtin_memset)
@@ -408,7 +408,7 @@ __xnu_object_size_precondition(src, n, "read overflow")
 	extern void *__xnu_memmove(
 		void *dst __sized_by(n),
 		const void *src __sized_by(n),
-		size_t n) __asm("_memmove");
+		size_t n) __asm(__XNU_SYM_PREFIX "memmove");
 
 	__xnu_object_size_check(dst, n, write);
 	__xnu_object_size_check(src, n, read);
@@ -432,7 +432,7 @@ __xnu_struct_size_precondition(src, n, "read overflow")
 	extern void *__xnu_memmove(
 		void *dst __sized_by(n),
 		const void *src __sized_by(n),
-		size_t n) __asm("_memmove");
+		size_t n) __asm(__XNU_SYM_PREFIX "memmove");
 
 	__xnu_struct_size_check(dst, n, write);
 	__xnu_struct_size_check(src, n, read);
@@ -584,7 +584,7 @@ __xnu_member_size_precondition(s1, s1len, "read overflow")
 	extern int __xnu_strlcmp(
 		const char * __counted_by(s1len) s1,
 		const char *__null_terminated s2,
-		size_t s1len) __asm("_strlcmp");
+		size_t s1len) __asm(__XNU_SYM_PREFIX "strlcmp");
 
 	__xnu_member_size_check(s1, s1len, read);
 	return __xnu_strlcmp(s1, s2, s1len);
@@ -610,7 +610,7 @@ __xnu_member_size_precondition(s2, s2len, "read overflow")
 		const char * __counted_by(s1len) s1,
 		size_t s1len,
 		const char *__counted_by(s2len) s2,
-		size_t s2len) __asm("_strbufcmp");
+		size_t s2len) __asm(__XNU_SYM_PREFIX "strbufcmp");
 
 	__xnu_member_size_check(s1, s1len, read);
 	__xnu_member_size_check(s2, s2len, read);
@@ -676,7 +676,7 @@ __xnu_member_size_precondition(s1, s1len, "read overflow")
 	extern int __xnu_strlcasecmp(
 		const char * __counted_by(s1len) s1,
 		const char *__null_terminated s2,
-		size_t s1len) __asm("_strlcasecmp");
+		size_t s1len) __asm(__XNU_SYM_PREFIX "strlcasecmp");
 
 	__xnu_member_size_check(s1, s1len, read);
 	return __xnu_strlcasecmp(s1, s2, s1len);
@@ -701,7 +701,7 @@ __xnu_member_size_precondition(s2, s2len, "read overflow")
 		const char * __counted_by(s1len) s1,
 		size_t s1len,
 		const char *__counted_by(s2len) s2,
-		size_t s2len) __asm("_strbufcasecmp");
+		size_t s2len) __asm(__XNU_SYM_PREFIX "strbufcasecmp");
 
 	__xnu_member_size_check(s1, s1len, read);
 	__xnu_member_size_check(s2, s2len, read);
@@ -757,7 +757,7 @@ __xnu_member_size_precondition(dst, n, "write overflow")
 	extern size_t __xnu_strlcpy(
 		char * __counted_by(n),
 		const char *__null_terminated,
-		size_t n) __asm("_strlcpy");
+		size_t n) __asm(__XNU_SYM_PREFIX "strlcpy");
 
 	__xnu_member_size_check(dst, n, write);
 #if __has_builtin(__builtin_strlcpy)
@@ -824,7 +824,7 @@ __xnu_member_size_precondition(src, srcsz, "read overflow")
 		char *__counted_by(dstsz) dst,
 		size_t dstsz,
 		const char *__counted_by(srcsz) src,
-		size_t srcsz) __asm("_strbufcpy");
+		size_t srcsz) __asm(__XNU_SYM_PREFIX "strbufcpy");
 
 	__xnu_member_size_check(dst, dstsz, write);
 	__xnu_member_size_check(src, srcsz, read);
@@ -852,7 +852,7 @@ __xnu_member_size_precondition(dst, n, "write overflow")
 	extern size_t __xnu_strlcat(
 		char * __sized_by(n),
 		const char *__null_terminated,
-		size_t n) __asm("_strlcat");
+		size_t n) __asm(__XNU_SYM_PREFIX "strlcat");
 
 	__xnu_member_size_check(dst, n, write);
 #if __has_builtin(__builtin_strlcat)
@@ -889,7 +889,7 @@ __xnu_member_size_precondition(src, srcsz, "read overflow")
 		char *__counted_by(dstsz) dst,
 		size_t dstsz,
 		const char *__counted_by(srcsz) src,
-		size_t srcsz) __asm("_strbufcat");
+		size_t srcsz) __asm(__XNU_SYM_PREFIX "strbufcat");
 
 	__xnu_member_size_check(dst, dstsz, write);
 	__xnu_member_size_check(src, srcsz, read);

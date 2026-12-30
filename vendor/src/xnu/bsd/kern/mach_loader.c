@@ -1,3 +1,5 @@
+#include <wasm/wasi.h>
+int macho_bad_line;
 /*
  * Copyright (c) 2000-2024 Apple Inc. All rights reserved.
  *
@@ -1341,7 +1343,7 @@ parse_machfile(
 #endif /* CONFIG_X86_64_COMPAT */
 		} else {
 			/* Check properties of static executables (disallowed except for development) */
-#if !(DEVELOPMENT || DEBUG)
+#if !(DEVELOPMENT || DEBUG) && !defined(__wasm__)
 			return LOAD_FAILURE;
 #endif
 		}
@@ -1510,7 +1512,7 @@ parse_machfile(
 		 * needed by the dynamic loader to read the mach headers, etc.
 		 */
 		if ((pass == 3) && (found_header_segment == FALSE)) {
-			ret = LOAD_BADMACHO;
+			{ macho_bad_line = __LINE__; ret = LOAD_BADMACHO; }
 			break;
 		}
 
@@ -1526,7 +1528,7 @@ parse_machfile(
 		while (ncmds--) {
 			/* ensure enough space for a minimal load command */
 			if (offset + sizeof(struct load_command) > cmds_size) {
-				ret = LOAD_BADMACHO;
+				{ macho_bad_line = __LINE__; ret = LOAD_BADMACHO; }
 				break;
 			}
 
@@ -1547,7 +1549,7 @@ parse_machfile(
 			if (os_add_overflow(offset, lcp->cmdsize, &offset) ||
 			    lcp->cmdsize < sizeof(struct load_command) ||
 			    offset > cmds_size) {
-				ret = LOAD_BADMACHO;
+				{ macho_bad_line = __LINE__; ret = LOAD_BADMACHO; }
 				break;
 			}
 
@@ -1562,7 +1564,7 @@ parse_machfile(
 			case LC_SEGMENT: {
 				struct segment_command *scp = (struct segment_command *) lcp;
 				if (scp->cmdsize < sizeof(*scp)) {
-					ret = LOAD_BADMACHO;
+					{ macho_bad_line = __LINE__; ret = LOAD_BADMACHO; }
 					break;
 				}
 				if (pass == 0) {
@@ -1580,21 +1582,21 @@ parse_machfile(
 					if (scp->initprot == 0 && scp->maxprot == 0 && scp->vmaddr == 0) {
 						/* PAGEZERO */
 						if (os_add3_overflow(scp->vmaddr, scp->vmsize, slide, &pagezero_end) || pagezero_end > UINT32_MAX) {
-							ret = LOAD_BADMACHO;
+							{ macho_bad_line = __LINE__; ret = LOAD_BADMACHO; }
 							break;
 						}
 					}
 					if (scp->initprot & VM_PROT_EXECUTE) {
 						/* TEXT */
 						if (os_add3_overflow(scp->vmaddr, scp->vmsize, slide, &executable_end) || executable_end > UINT32_MAX) {
-							ret = LOAD_BADMACHO;
+							{ macho_bad_line = __LINE__; ret = LOAD_BADMACHO; }
 							break;
 						}
 					}
 					if (scp->initprot & VM_PROT_WRITE) {
 						/* DATA */
 						if (os_add_overflow(scp->vmaddr, slide, &writable_start) || writable_start > UINT32_MAX) {
-							ret = LOAD_BADMACHO;
+							{ macho_bad_line = __LINE__; ret = LOAD_BADMACHO; }
 							break;
 						}
 					}
@@ -1615,7 +1617,7 @@ parse_machfile(
 					 * Having an LC_SEGMENT command for the
 					 * wrong ABI is invalid <rdar://problem/11021230>
 					 */
-					ret = LOAD_BADMACHO;
+					{ macho_bad_line = __LINE__; ret = LOAD_BADMACHO; }
 					break;
 				}
 
@@ -1634,7 +1636,7 @@ parse_machfile(
 					 * protection. */
 					if (found_header_segment ||
 					    ((scp->initprot & (VM_PROT_READ | VM_PROT_EXECUTE)) != (VM_PROT_READ | VM_PROT_EXECUTE))) {
-						ret = LOAD_BADMACHO;
+						{ macho_bad_line = __LINE__; ret = LOAD_BADMACHO; }
 						break;
 					}
 					found_header_segment = TRUE;
@@ -1645,7 +1647,7 @@ parse_machfile(
 			case LC_SEGMENT_64: {
 				struct segment_command_64 *scp64 = (struct segment_command_64 *) lcp;
 				if (scp64->cmdsize < sizeof(*scp64)) {
-					ret = LOAD_BADMACHO;
+					{ macho_bad_line = __LINE__; ret = LOAD_BADMACHO; }
 					break;
 				}
 				if (pass == 0) {
@@ -1669,7 +1671,7 @@ parse_machfile(
 					 * Having an LC_SEGMENT_64 command for the
 					 * wrong ABI is invalid <rdar://problem/11021230>
 					 */
-					ret = LOAD_BADMACHO;
+					{ macho_bad_line = __LINE__; ret = LOAD_BADMACHO; }
 					break;
 				}
 
@@ -1689,7 +1691,7 @@ parse_machfile(
 					 * protection. */
 					if (found_header_segment ||
 					    ((scp64->initprot & (VM_PROT_READ | VM_PROT_EXECUTE)) != (VM_PROT_READ | VM_PROT_EXECUTE))) {
-						ret = LOAD_BADMACHO;
+						{ macho_bad_line = __LINE__; ret = LOAD_BADMACHO; }
 						break;
 					}
 					found_header_segment = TRUE;
@@ -1897,11 +1899,11 @@ parse_machfile(
 				}
 				struct build_version_command* bvc = (struct build_version_command*)lcp;
 				if (bvc->cmdsize < sizeof(*bvc)) {
-					ret = LOAD_BADMACHO;
+					{ macho_bad_line = __LINE__; ret = LOAD_BADMACHO; }
 					break;
 				}
 				if (found_version_cmd == TRUE) {
-					ret = LOAD_BADMACHO;
+					{ macho_bad_line = __LINE__; ret = LOAD_BADMACHO; }
 					break;
 				}
 				result->ip_platform = bvc->platform;
@@ -3227,7 +3229,7 @@ load_threadstate(
 
 		if (os_add_and_mul_overflow(size, 2, sizeof(uint32_t), &thread_size) ||
 		    os_sub_overflow(total_size, thread_size, &total_size)) {
-			ret = LOAD_BADMACHO;
+			{ macho_bad_line = __LINE__; ret = LOAD_BADMACHO; }
 			goto bad;
 		}
 
@@ -3489,6 +3491,11 @@ load_dylinker(
 
 	ret = parse_machfile(vp, map, thread, header, file_offset,
 	    macho_size, depth, slide, 0, myresult, result, imgp);
+	if (ret != LOAD_SUCCESS) {
+		char dbg[96];
+		snprintf(dbg, sizeof(dbg), "wasm: parse dyld failed ret=%d line=%d\n", ret, macho_bad_line);
+		wasm_console_write(dbg, strlen(dbg));
+	}
 
 	if (ret == LOAD_SUCCESS) {
 		if (result->threadstate) {
@@ -3562,6 +3569,13 @@ load_dylinker(
 	vnode_put(vp);
 	kfree_type(struct vnode_attr, va);
 novp_out:
+	if (ret == LOAD_SUCCESS) {
+		printf("[wasm-dyld] main=%#llx dyld=%#llx entry=%#llx slide=%#llx\n",
+		    (unsigned long long)result->mach_header,
+		    (unsigned long long)myresult->mach_header,
+		    (unsigned long long)myresult->entry_point,
+		    (unsigned long long)slide);
+	}
 	kfree_type(typeof(*dyld_data), dyld_data);
 	return ret;
 }
@@ -3797,7 +3811,7 @@ load_code_signature(
 		    (blob->csb_base_offset != macho_offset) ||
 		    ((blob->csb_flags & CS_VALID) == 0)) {
 			/* the blob has changed for this vnode: fail ! */
-			ret = LOAD_BADMACHO;
+			{ macho_bad_line = __LINE__; ret = LOAD_BADMACHO; }
 			const char* fatal_failure_desc = "embedded signature doesn't match attached signature";
 			const size_t fatal_failure_desc_len = strlen(fatal_failure_desc) + 1;
 
@@ -3847,13 +3861,13 @@ load_code_signature(
 	}
 
 	if (lcp->cmdsize != sizeof(struct linkedit_data_command)) {
-		ret = LOAD_BADMACHO;
+		{ macho_bad_line = __LINE__; ret = LOAD_BADMACHO; }
 		goto out;
 	}
 
 	sum = 0;
 	if (os_add_overflow(lcp->dataoff, lcp->datasize, &sum) || sum > macho_size) {
-		ret = LOAD_BADMACHO;
+		{ macho_bad_line = __LINE__; ret = LOAD_BADMACHO; }
 		goto out;
 	}
 

@@ -791,7 +791,7 @@ extern size_t phys_carveout_size;
 
 extern boolean_t kernel_debugging_restricted(void);
 
-#if defined (__x86_64__)
+#if defined (__x86_64__) || defined(__wasm__)
 extern void extended_debug_log_init(void);
 
 int     packA(char *inbuf, uint32_t length, uint32_t buflen);

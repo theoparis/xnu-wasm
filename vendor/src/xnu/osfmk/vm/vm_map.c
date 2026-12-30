@@ -3897,7 +3897,13 @@ proceed_with_enter_mte_memory_request:
 #endif /* HAS_MTE*/
 
 
-BailOut:
+BailOut: {
+		if (result != KERN_SUCCESS) {
+			printf("[vm_map_enter fail] res=%d addr=0x%llx size=0x%llx min=0x%llx max=0x%llx unused=0x%x\n",
+			    result, (unsigned long long)*address, (unsigned long long)size,
+			    (unsigned long long)map->min_offset, (unsigned long long)map->max_offset, 0);
+		}
+	}
 	assert(map_ilocked);
 
 	/*
@@ -12722,10 +12728,11 @@ vm_map_fork(
 	pmap_is64bit =
 #if defined(__i386__) || defined(__x86_64__)
 	    old_map->pmap->pm_task_map != TASK_MAP_32BIT;
-#elif defined(__arm64__)
+#elif defined(__arm64__) || defined(__wasm__)
 	    old_map->pmap->is_64bit;
 #else
 #error Unknown architecture.
+
 #endif
 
 	unsigned int pmap_flags = 0;
@@ -12957,9 +12964,9 @@ vm_map_fork(
 	vm_map_range_ex_unlock(ctx, &tmp_old_map);
 after_loop:
 
-#if defined(__arm64__)
+#if defined(__arm64__) || defined(__wasm__)
 	pmap_insert_commpage(new_map->pmap);
-#endif /* __arm64__ */
+#endif /* __arm64__ || __wasm__ */
 
 	if (options & VM_MAP_FORK_CORPSE_FOOTPRINT) {
 		vm_map_corpse_footprint_collect_done(new_map);

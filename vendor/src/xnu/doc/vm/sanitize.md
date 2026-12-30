@@ -25,6 +25,7 @@ respective sanitization functions (that validates and unwraps them)
 will generate a compiler error.
 
 Types that are typically considered unsafe (i.e require sanitization) include:
+
 - Address/offset for example vm_offset_t and vm_address_t
 - Size for example vm_size_t
 - Various flags like vm_prot_t and vm_inherit_t
@@ -44,10 +45,11 @@ callable from kexts and xnu are less thoroughly covered today.
 ## Telemetry and error code compatibility
 
 When VM parameter sanitization finds a problem, it does the following:
+
 - returns an error to the API's caller
-- optionally *rewrites* that error first, either to a different
+- optionally _rewrites_ that error first, either to a different
   error code or to `KERN_SUCCESS`.
-- optionally *telemeters* that error, sending it to CoreAnalytics and ktriage.
+- optionally _telemeters_ that error, sending it to CoreAnalytics and ktriage.
 
 The option to rewrite and/or telemeter is chosen based on the sanitizer
 type and on the identity of the VM API that called the sanitizer.
@@ -58,19 +60,22 @@ by `VM_SANITIZE_DEFINE_CALLER` in `vm_sanitize_error_compat.c`.
 
 Error code rewrites change the error code to better match historical
 behavior for binary compatibility purposes. There are two possible rewrites:
+
 1. rewrite an error code to be a different error code.
 2. rewrite an error code to be `KERN_SUCCESS`. The VM API returns success
    immediately without executing the rest of its implementation.
-Not all changed error codes are (or could be) rewritten.
+   Not all changed error codes are (or could be) rewritten.
 
 Telemetry similarly may record two cases:
+
 1. The error code being returned differs from its historical value.
 2. The error code being returned would be different from its historical
    value, but a rewrite has changed it to match the historical value instead.
-Not all changed error codes are (or could be) telemetered. Currently all
-rewrites performed are telemetered.
+   Not all changed error codes are (or could be) telemetered. Currently all
+   rewrites performed are telemetered.
 
 An outline of the sequence:
+
 1. VM API calls a sanitizer function, passing its own identity in `vms_caller`.
 2. `vm_sanitize_<kind>` looks for invalid parameters.
 3. If an invalid parameter is found, the sanitizer calls
@@ -89,17 +94,19 @@ the sanitizer tell the VM API that it should halt and return `KERN_SUCCESS`
 immediately, distinct from the sanitizer telling the VM API that
 sanitization succeeded and the VM API should proceed normally?
 The scheme looks like this:
+
 - sanitizer returns `KERN_SUCCESS`: VM API may proceed normally
 - sanitizer returns not-`KERN_SUCCESS`: VM API shall return immediately
   - sanitizer returns `VM_ERR_RETURN_NOW`: VM API shall return `KERN_SUCCESS` now
   - sanitizer returns any other error code: VM API shall return that error now
-The mapping of `VM_ERR_RETURN_NOW` to `KERN_SUCCESS` is performed by
-`vm_sanitize_get_kern_return`.
+    The mapping of `VM_ERR_RETURN_NOW` to `KERN_SUCCESS` is performed by
+    `vm_sanitize_get_kern_return`.
 
 ## How to: add a new sanitizer or sanitized type
 
 When a new type needs sanitization, use one of the following macros to declare
 and define the encapsulated opaque version:
+
 - `VM_GENERATE_UNSAFE_ADDR`: Should be used for a new variant that represents
   address or offset
 - `VM_GENERATE_UNSAFE_SIZE`: Should be used for a new variant that represents
@@ -110,6 +117,7 @@ and define the encapsulated opaque version:
 
 These opaque types are declared in `vm_types_unsafe.h`. There are also some
 variants of these macros for specific purposes:
+
 - 32 bit variants like `VM_GENERATE_UNSAFE_ADDR32` should be used for 32bit
   variants of address, offset and size.
 - BSD variants like `VM_GENERATE_UNSAFE_BSD_ADDR` for types that are
@@ -151,6 +159,7 @@ declaration/definition of the entry point to use the opaque types.
 For APIs that are exposed via MIG, adopting the new opaque type in the
 API requires some additional steps as we want the opaque types to only appear
 in the kernel headers, leaving the userspace headers unchanged.
+
 - Associate the safe type with its unsafe type using `VM_UNSAFE_TYPE` or
   `VM_TYPE_SAFE_UNSAFE` macros. For example:
   ```
@@ -162,7 +171,7 @@ in the kernel headers, leaving the userspace headers unchanged.
   Similarly,
   ```
   type pointer_t = ^array[] of MACH_MSG_TYPE_BYTE
-	VM_TYPE_SAFE_UNSAFE(vm_offset_t, pointer_ut);
+    VM_TYPE_SAFE_UNSAFE(vm_offset_t, pointer_ut);
   ```
   replaces `pointer_t` with `vm_offset_t` in userspace headers
   and `pointer_ut` in kernel headers.
@@ -202,6 +211,7 @@ in the kernel headers, leaving the userspace headers unchanged.
 Function prototypes aren't generated automatically for mach traps as is the
 case for syscalls. Therefore we need to modify the mach trap manually to use
 the opaque type in `osfmk/mach/mach_traps.h`.
+
 ```
 struct _kernelrpc_mach_vm_deallocate_args {
 	PAD_ARG_(mach_port_name_t, target);     /* 1 word */
@@ -211,6 +221,7 @@ struct _kernelrpc_mach_vm_deallocate_args {
 extern kern_return_t _kernelrpc_mach_vm_deallocate_trap(
 	struct _kernelrpc_mach_vm_deallocate_args *args);
 ```
+
 ### Perform sanitization
 
 Now that the internal function definitions see the opaque types, we need to
@@ -218,6 +229,7 @@ perform the required sanitization. If multiple entry points call the same
 internal function, pass along the unsafe value and perform the check at the
 best choke point further down. For example the best choke point for the
 following APIs was `vm_map_copyin_internal`:
+
 - `mach_vm_read`
 - `vm_read`
 - `mach_vm_read_list`
@@ -240,7 +252,7 @@ requirements.
 #### Adding new functions to `vm_sanitize.c`
 
 - Mark function with `__attribute__((always_inline,
-  warn_unused_result))`.
+warn_unused_result))`.
 - Ensure that you return safe values on failure for all opaque types that
   were supposed to be sanitized by the function.
 
@@ -248,6 +260,7 @@ requirements.
 
 For files outside `osfmk/vm` and `bsd/vm` that need to see the opaque type
 add the following to their `conf/Makefile.template`:
+
 ```
 kern_mman.o_CFLAGS_ADD += -DVM_UNSAFE_TYPES
 ```
@@ -260,10 +273,11 @@ codes. These tests run every VM function that has sanitized parameters dozens
 or hundreds or thousands of times.
 
 The code for these tests is:
+
 - `tests/vm/vm_parameter_validation.c` (test `vm_parameter_validation_user`
-for userspace call sites)
+  for userspace call sites)
 - `osfmk/tests/vm_parameter_validation_kern.c` (test
-`vm_parameter_validation_kern` for kernel or kext call sites)
+  `vm_parameter_validation_kern` for kernel or kext call sites)
 
 The expected error codes returned by these calls are stored in "golden" result
 files. If you change the error code of a VM API, or define a new flag bit that
@@ -273,11 +287,11 @@ See `tests/vm/vm_parameter_validation.c` for instructions.
 You can run these tests locally. See `tests/vm/vm_parameter_validation.c`
 for instructions.
 
-A *trial* is a single VM function called with a single set of argument values.
+A _trial_ is a single VM function called with a single set of argument values.
 For example, `mach_vm_protect(VM_PROT_READ)` with address=0 and size=0 is a
 single trial.
 
-A *test* is made up of multiple trials: a single VM function called many
+A _test_ is made up of multiple trials: a single VM function called many
 times with many values for one sanitized parameter (or group of related
 parameters). For example, `mach_vm_protect(VM_PROT_READ)` with many different
 pairs of address and size is a single test. `mach_vm_protect` with a single
@@ -313,9 +327,9 @@ dumped to console in their entirety. You can pipe dumped output to
 `tools/format_vm_parameter_validation.py`, which knows how to pretty-print
 some things.
 
-These tests are intended to exercise every kernel entry point from userspace 
-directly, both MIG and syscall, even for functions that have no access via 
-Libsystem or that Libsystem intercepts. For MIG entry points we generate our 
+These tests are intended to exercise every kernel entry point from userspace
+directly, both MIG and syscall, even for functions that have no access via
+Libsystem or that Libsystem intercepts. For MIG entry points we generate our
 own MIG call sites; see `tests/Makefile` for details. For syscall entry points
 we sometimes call a `__function_name` entry point exported by Libsystem that
 is more direct than `function_name` would be. Examples: `__mmap`, `__msync`,
@@ -323,25 +337,27 @@ is more direct than `function_name` would be. Examples: `__mmap`, `__msync`,
 
 There are two sets of kernel entrypoints that are not exercised by these tests
 today:
+
 1. the MIG entrypoints that use 32-bit addresses, on platforms other than
-watchOS. These kernels respond to these MIG messages but Libsystem never sends
-them. We reviewed the vm32 implementations and decided they were safe and
-unlikely to do unsanitary things with the input values before passing them
-to VM API that perform sanitizations. These entrypoints should be disabled
-(rdar://124030574).
+   watchOS. These kernels respond to these MIG messages but Libsystem never sends
+   them. We reviewed the vm32 implementations and decided they were safe and
+   unlikely to do unsanitary things with the input values before passing them
+   to VM API that perform sanitizations. These entrypoints should be disabled
+   (rdar://124030574).
 2. the `kernelrpc` trap alternatives to some MIG entrypoints. We reviewed
-the trap implementations and decided they were safe and unlikely to do
-unsanitary things with the input values before passing them to VM API that
-perform sanitizations.
+   the trap implementations and decided they were safe and unlikely to do
+   unsanitary things with the input values before passing them to VM API that
+   perform sanitizations.
 
 ## How to: add a new test
 
-You may need to write new tests in `vm_parameter_validation` if you do 
+You may need to write new tests in `vm_parameter_validation` if you do
 one of the following:
-- write a new VM API function (for userspace or kexts) that has parameters of 
-sanitized types
+
+- write a new VM API function (for userspace or kexts) that has parameters of
+  sanitized types
 - implement sanitization in an existing VM API function for a parameter that
-was not previously sanitized
+  was not previously sanitized
 
 Step 1: are you testing userspace callers (`tests/vm/vm_parameter_validation.c`),
 kernel/kext callers (`osfmk/tests/vm_parameter_validation_kern.c`), or both?

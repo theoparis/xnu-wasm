@@ -579,6 +579,14 @@ trust_cache_runtime_init(void)
 	allow_legacy_caches = true;
 #endif
 
+#if defined(__wasm__)
+	/* no AMFI or image4 kexts: no trust caches, code signing is not enforced */
+	if (img4if == NULL || amfi == NULL || amfi->TrustCache.version == 0) {
+		printf("trust cache: no image4/AMFI interface, trust caches disabled\n");
+		return;
+	}
+#endif
+
 	/* Image4 interface needs to be available */
 	if (img4if == NULL) {
 		panic("image4 interface not available");

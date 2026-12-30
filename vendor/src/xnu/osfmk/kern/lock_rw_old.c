@@ -106,7 +106,7 @@ KALLOC_TYPE_DEFINE(KT_LCK_RW, lck_rw_t, KT_PRIV_ACCT);
 #define LCK_RW_LCK_SH_TO_EX1_CODE       0x104
 #define LCK_RW_LCK_EX_TO_SH_CODE        0x105
 
-#if __x86_64__
+#if __x86_64__ || __wasm__
 #define LCK_RW_LCK_EX_WRITER_SPIN_CODE  0x106
 #define LCK_RW_LCK_EX_WRITER_WAIT_CODE  0x107
 #define LCK_RW_LCK_EX_READER_SPIN_CODE  0x108
@@ -350,13 +350,13 @@ lck_rw_drain_status(
 
 	if (wait) {
 		deadline = lck_rw_deadline_for_spin(lock);
-#if __x86_64__
+#if __x86_64__ || __wasm__
 		istate = ml_get_interrupts_enabled();
 #endif
 	}
 
 	for (;;) {
-#if __x86_64__
+#if __x86_64__ || __wasm__
 		data = os_atomic_load(&lock->lck_rw_data, relaxed);
 #else
 		data = load_exclusive32(&lock->lck_rw_data, memory_order_acquire_smp);
@@ -395,7 +395,7 @@ lck_rw_interlock_spin(
 	for (;;) {
 		data = atomic_exchange_begin32(&lock->lck_rw_data, &prev, memory_order_relaxed);
 		if (data & LCK_RW_INTERLOCK) {
-#if __x86_64__
+#if __x86_64__ || __wasm__
 			cpu_pause();
 #else
 			wait_for_event();
@@ -437,7 +437,7 @@ lck_rw_grab(
 
 	if ((flags & LCK_RW_GRAB_F_WAIT) != 0) {
 		deadline = lck_rw_deadline_for_spin(lock);
-#if __x86_64__
+#if __x86_64__ || __wasm__
 		istate = ml_get_interrupts_enabled();
 #endif
 	}

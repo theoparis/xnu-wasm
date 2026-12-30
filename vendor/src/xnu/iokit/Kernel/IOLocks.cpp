@@ -120,10 +120,10 @@ IOLockWakeupAllWithInheritor(IOLock * lock, void *event)
  * For backwards compatibility, kexts built against pre-Darwin 14 headers will bind at runtime to this function,
  * which supports a NULL event,
  */
-int     IOLockSleep_legacy_x86_64( IOLock * lock, void *event, UInt32 interType) __asm("_IOLockSleep");
+int     IOLockSleep_legacy_x86_64( IOLock * lock, void *event, UInt32 interType) __asm(__XNU_SYM_PREFIX "IOLockSleep");
 int     IOLockSleepDeadline_legacy_x86_64( IOLock * lock, void *event,
-    AbsoluteTime deadline, UInt32 interType) __asm("_IOLockSleepDeadline");
-void    IOLockWakeup_legacy_x86_64(IOLock * lock, void *event, bool oneThread) __asm("_IOLockWakeup");
+    AbsoluteTime deadline, UInt32 interType) __asm(__XNU_SYM_PREFIX "IOLockSleepDeadline");
+void    IOLockWakeup_legacy_x86_64(IOLock * lock, void *event, bool oneThread) __asm(__XNU_SYM_PREFIX "IOLockWakeup");
 
 int
 IOLockSleep_legacy_x86_64( IOLock * lock, void *event, UInt32 interType)

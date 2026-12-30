@@ -1,0 +1,13 @@
+
+bsd/kern/bsd_stubs.c		standard
+bsd/kern/policy_check.c		optional config_macf
+bsd/dev/wasm/conf.c		standard
+bsd/dev/wasm/cons.c		standard
+bsd/dev/wasm/km.c		standard
+bsd/dev/wasm/kern_machdep.c	standard
+bsd/dev/wasm/stubs.c		standard
+bsd/dev/wasm/systemcalls.c	standard
+bsd/dev/wasm/sysctl.c		standard
+bsd/dev/wasm/unix_signal.c	standard
+bsd/dev/wasm/cpu_in_cksum.c	standard
+bsd/miscfs/kwramfs/kwramfs.c	standard

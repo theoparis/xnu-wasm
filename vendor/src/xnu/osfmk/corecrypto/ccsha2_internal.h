@@ -46,7 +46,7 @@
 
 #if CCSHA256_ARMV6M_ASM
 extern const struct ccdigest_info ccsha256_v6m_di;
-void ccsha256_v6m_compress(ccdigest_state_t c, size_t num, const void *p) __asm__("_ccsha256_v6m_compress");
+void ccsha256_v6m_compress(ccdigest_state_t c, size_t num, const void *p) __asm__(__XNU_SYM_PREFIX "ccsha256_v6m_compress");
 #endif
 
 void ccsha256_ltc_compress(ccdigest_state_t state, size_t nblocks, const void *buf);

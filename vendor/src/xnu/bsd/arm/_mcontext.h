@@ -29,7 +29,7 @@
 #ifndef __ARM_MCONTEXT_H_
 #define __ARM_MCONTEXT_H_
 
-#if defined (__arm__) || defined (__arm64__)
+#if defined (__arm__) || (defined(__arm64__) || defined(__wasm__))
 
 #include <sys/cdefs.h> /* __DARWIN_UNIX03 */
 #include <sys/appleapiopts.h>
@@ -81,7 +81,7 @@ _STRUCT_MCONTEXT64
 
 #ifndef _MCONTEXT_T
 #define _MCONTEXT_T
-#if defined(__arm64__)
+#if (defined(__arm64__) || defined(__wasm__))
 typedef _STRUCT_MCONTEXT64      *mcontext_t;
 #define _STRUCT_MCONTEXT _STRUCT_MCONTEXT64
 #else

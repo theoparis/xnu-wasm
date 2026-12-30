@@ -21,14 +21,14 @@ bsd/conf/files is where build system modifications were made.
 
 There are five options that control aspects related to -fbounds-safety:
 
-* whether -fbounds-safety is enabled at all;
-* when it is disabled, whether we should allow `__indexable` and
+- whether -fbounds-safety is enabled at all;
+- when it is disabled, whether we should allow `__indexable` and
   `__bidi_indexable` in source (or emit a compile-time error if they're used);
-* when it is enabled, whether a trap should be a panic, or whether it should
+- when it is enabled, whether a trap should be a panic, or whether it should
   only report a telemetry event;
-* when it is set to panic, whether we should optimize for code size at the
+- when it is set to panic, whether we should optimize for code size at the
   expense of the quality of debug information.
-* which set of new bounds checks (`-fbounds-safety-bringup-missing-checks`) are enabled
+- which set of new bounds checks (`-fbounds-safety-bringup-missing-checks`) are enabled
 
 ## Code size tradeoffs
 
@@ -54,19 +54,19 @@ this situation.
 
 ## Bounds checking adoption level options
 
-* (nothing): -fbounds-safety is disabled; it is an error to use `__indexable`
+- (nothing): -fbounds-safety is disabled; it is an error to use `__indexable`
   and `__bidi_indexable` in source.
-* `bound-checks-pending`: -fbounds-safety is disabled, but `__indexable` and
+- `bound-checks-pending`: -fbounds-safety is disabled, but `__indexable` and
   `__bidi_indexable` are defined to nothing instead of causing compile-time
   errors.
-* `bound-checks`: -fbounds-safety is enabled; failing bounds checks panic;
+- `bound-checks`: -fbounds-safety is enabled; failing bounds checks panic;
   optimize for code size at the detriment of debuggability.
-* `bound-checks-debug`: -fbounds-safety is enabled; failing bounds checks panic;
+- `bound-checks-debug`: -fbounds-safety is enabled; failing bounds checks panic;
   optimize for debug information at the detriment of efficient code.
-* `bound-checks-soft`: -fbounds-safety is disabled for RELEASE kernels;
+- `bound-checks-soft`: -fbounds-safety is disabled for RELEASE kernels;
   for all other kernel configurations failing bounds checks generate a telemetry event
   instead of panicking; optimize for debug information at the detriment of efficient code.
-* `bound-checks-seed`: -fbounds-safety is enabled. For RELEASE kernels, failing checks
+- `bound-checks-seed`: -fbounds-safety is enabled. For RELEASE kernels, failing checks
   generate a telemetry event instead of panicking; for all other kernel configurations
   failing bound checks panic.
 
@@ -80,7 +80,7 @@ level. Note it is invalid to use these options without first specifying a
 `bound-check*` level option (i.e. any level except "nothing").
 Furthermore, the bound-check level option must appear before any modifiers (see examples below).
 
-* `bound-checks-new-checks`: If building with `-fbounds-safety` this causes
+- `bound-checks-new-checks`: If building with `-fbounds-safety` this causes
   `-fbounds-safety-bringup-missing-checks` to be added to the compiler flags.
 
 Examples:
@@ -107,7 +107,7 @@ of introducing problems that turn into bad kernels.
 ## Step 1: adopt -fbounds-safety at desk
 
 When enabling -fbounds-safety, clang generates new diagnostics that ensure at
-compile-time that bounds could be known at runtime (if necessary) for all 
+compile-time that bounds could be known at runtime (if necessary) for all
 pointers, and new diagnostics for when a bounds check is likely (or guaranteed)
 to fail at runtime. The first step to adopting -fbounds-safety is making code
 changes to xnu such that it builds without any diagnostics, and testing at desk
@@ -123,9 +123,9 @@ that you send to integration testing.
 Once you're confident in your code changes, everything builds, at-desk testing
 is successful and integration testing is happy, you start two pull requests:
 
-* one pull request with the necessary adoption code changes, configuring the
+- one pull request with the necessary adoption code changes, configuring the
   file to build with `bound-checks-pending`;
-* one pull request that changes `bound-checks-pending` to `bound-checks-soft`.
+- one pull request that changes `bound-checks-pending` to `bound-checks-soft`.
 
 This strategy can save your change and other people's changes even in the face
 of small errors. Read on to "where bound-checks-soft comes in" for more details.
@@ -201,4 +201,3 @@ simply done with another pull request.
 
 Read "where bound-checks-seed comes in" for a different approach if you need
 a higher confidence level before enabling `bound-checks`.
-

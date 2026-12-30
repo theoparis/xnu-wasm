@@ -150,6 +150,42 @@ pub const Cpu = struct {
         return if (sf == 0) @as(u64, @as(u32, @truncate(result))) else result;
     }
 
+    const BitMasks = struct { wmask: u64, tmask: u64 };
+    fn decodeBitMasks(n: u1, imms: u6, immr: u6, datasize: u7, immediate: bool) ?BitMasks {
+        const inv: u7 = (@as(u7, n) << 6) | (@as(u7, (~imms) & 0x3f));
+        if (inv == 0 or inv == 1) return null;
+        const len: u7 = 6 - @clz(inv);
+        const esize: u7 = @as(u7, 1) << @intCast(len);
+        if (esize > datasize) return null;
+        const levels: u6 = @truncate((@as(u7, 1) << @intCast(len)) - 1);
+        const s: u6 = imms & levels;
+        const rotamt: u6 = immr & levels;
+        if (immediate and s == levels) return null;
+        const diff: u6 = s -% rotamt;
+        const d: u6 = diff & levels;
+        const ones = struct {
+            fn f(k: u7) u64 {
+                return if (k >= 64) std.math.maxInt(u64) else (@as(u64, 1) << @intCast(k)) - 1;
+            }
+        }.f;
+        const welem: u64 = ones(@as(u7, s) + 1);
+        const telem: u64 = ones(@as(u7, d) + 1);
+        const elem_mask: u64 = if (esize >= 64) std.math.maxInt(u64) else (@as(u64, 1) << @intCast(esize)) - 1;
+        const rot_welem: u64 = if (rotamt == 0) welem else ((welem >> @intCast(rotamt)) | (welem << @intCast(esize - rotamt))) & elem_mask;
+        var wmask: u64 = rot_welem;
+        var tmask: u64 = telem;
+        var sh: u7 = esize;
+        while (sh < 64) : (sh += esize) {
+            wmask |= rot_welem << @intCast(sh);
+            tmask |= telem << @intCast(sh);
+        }
+        if (datasize == 32) {
+            wmask &= std.math.maxInt(u32);
+            tmask &= std.math.maxInt(u32);
+        }
+        return .{ .wmask = wmask, .tmask = tmask };
+    }
+
     fn shiftValue(v: u64, typ: u2, amount: u64, sf: u1) u64 {
         const bits: u7 = if (sf == 0) 32 else 64;
         const sh: u6 = @intCast(amount & (bits - 1));
@@ -179,12 +215,28 @@ pub const Cpu = struct {
         if (size != 1 and size != 2 and size != 4 and size != 8 and size != 16) return error.Illegal;
         var v: u64 = 0;
         const count = @min(size, 8);
-        for (0..count) |i| {
-            const p = self.mmu.hostPtr(addr + i, .read) catch {
-                self.ev_fault = .{ .addr = addr + i, .access = .read };
+        const off = addr & (mmu.page_size - 1);
+        if (off + count <= mmu.page_size) {
+            const p = self.mmu.hostPtr(addr, .read) catch {
+                self.ev_fault = .{ .addr = addr, .access = .read };
                 return error.MmuFault;
             };
-            v |= @as(u64, p[0]) << @intCast(8 * i);
+            const ptr: [*]align(1) const u8 = @ptrCast(p);
+            v = switch (count) {
+                1 => ptr[0],
+                2 => std.mem.readInt(u16, ptr[0..2], .little),
+                4 => std.mem.readInt(u32, ptr[0..4], .little),
+                8 => std.mem.readInt(u64, ptr[0..8], .little),
+                else => unreachable,
+            };
+        } else {
+            for (0..count) |i| {
+                const p = self.mmu.hostPtr(addr + i, .read) catch {
+                    self.ev_fault = .{ .addr = addr + i, .access = .read };
+                    return error.MmuFault;
+                };
+                v |= @as(u64, p[0]) << @intCast(8 * i);
+            }
         }
         if (signed and size < 8) {
             const shift: u6 = @intCast(64 - 8 * size);
@@ -200,12 +252,28 @@ pub const Cpu = struct {
     pub fn writeMem(self: *Cpu, addr: u64, size: u64, val: u64) StepError!void {
         if (size != 1 and size != 2 and size != 4 and size != 8 and size != 16) return error.Illegal;
         const count = @min(size, 8);
-        for (0..count) |i| {
-            const p = self.mmu.hostPtr(addr + i, .write) catch {
-                self.ev_fault = .{ .addr = addr + i, .access = .write };
+        const off = addr & (mmu.page_size - 1);
+        if (off + count <= mmu.page_size) {
+            const p = self.mmu.hostPtr(addr, .write) catch {
+                self.ev_fault = .{ .addr = addr, .access = .write };
                 return error.MmuFault;
             };
-            p[0] = @truncate(val >> @intCast(8 * i));
+            const ptr: [*]align(1) u8 = @ptrCast(p);
+            switch (count) {
+                1 => ptr[0] = @truncate(val),
+                2 => std.mem.writeInt(u16, ptr[0..2], @truncate(val), .little),
+                4 => std.mem.writeInt(u32, ptr[0..4], @truncate(val), .little),
+                8 => std.mem.writeInt(u64, ptr[0..8], val, .little),
+                else => unreachable,
+            }
+        } else {
+            for (0..count) |i| {
+                const p = self.mmu.hostPtr(addr + i, .write) catch {
+                    self.ev_fault = .{ .addr = addr + i, .access = .write };
+                    return error.MmuFault;
+                };
+                p[0] = @truncate(val >> @intCast(8 * i));
+            }
         }
     }
 
@@ -298,7 +366,17 @@ pub const Cpu = struct {
             }
             return .ok;
         }
-        if (w == 0xd503_3bbf or (w & 0xffff_fff0) == 0xd503_30b0 or (w & 0xffff_f0ff) == 0xd503_201f) return .ok; // barriers
+        if ((w & 0xffff_f01f) == 0xd503_201f or (w & 0xffff_f01f) == 0xd503_301f) return .ok; // HINT (NOP, PAC*SP, BTI, ...) and DSB/DMB/ISB/CLREX
+        if ((w & 0xffff_0000) == 0xdac1_0000) return .ok; // PACIA/PACIB/AUTIA/AUTIB/PACDA/... (no PAC bits enforced)
+        if ((w & 0xffe0_fc00) == 0x9ac0_3000) { // PACGA Xd, Xn, Xm (Rm=31 => SP)
+            const a = self.r(rn);
+            const b = self.spOrR(rm);
+            var h = (a ^ (b *% 0x9e3779b97f4a7c15)) *% 0xbf58476d1ce4e5b9;
+            h = (h ^ (h >> 30)) *% 0x94d049bb133111eb;
+            h ^= h >> 31;
+            self.setR(rd, h & 0xffff_ffff_0000_0000);
+            return .ok;
+        }
 
         // ---- Branches / PC-relative ---------------------------------------------
         if ((w & 0xfc00_0000) == 0x1400_0000 or (w & 0xfc00_0000) == 0x9400_0000) {
@@ -311,7 +389,17 @@ pub const Cpu = struct {
             self.pc = self.r(rn) & 0x00ff_ffff_ffff_ffff;
             return .branch;
         }
+        if ((w & 0xffff_f800) == 0xd61f_0800 or (w & 0xffff_f800) == 0xd71f_0800) { // BRAAZ/BRABZ, BRAA/BRAB
+            self.pc = self.r(rn) & 0x00ff_ffff_ffff_ffff;
+            return .branch;
+        }
         if ((w & 0xffff_fc1f) == 0xd63f_0000) {
+            const target = self.r(rn) & 0x00ff_ffff_ffff_ffff;
+            self.x[30] = next_pc;
+            self.pc = target;
+            return .branch;
+        }
+        if ((w & 0xffff_f800) == 0xd63f_0800 or (w & 0xffff_f800) == 0xd73f_0800) { // BLRAAZ/BLRABZ, BLRAA/BLRAB
             const target = self.r(rn) & 0x00ff_ffff_ffff_ffff;
             self.x[30] = next_pc;
             self.pc = target;
@@ -319,6 +407,10 @@ pub const Cpu = struct {
         }
         if ((w & 0xffff_fc1f) == 0xd65f_0000) { // RET [Rn]
             self.pc = self.r(rn) & 0x00ff_ffff_ffff_ffff;
+            return .branch;
+        }
+        if ((w & 0xffff_fbff) == 0xd65f_0bff) { // RETAA/RETAB
+            self.pc = self.r(30) & 0x00ff_ffff_ffff_ffff;
             return .branch;
         }
         if ((w & 0xff00_0010) == 0x5400_0000) { // B.cond
@@ -409,32 +501,34 @@ pub const Cpu = struct {
             const opc = (w >> 29) & 3;
             const immr: u6 = @truncate((w >> 16) & 0x3f);
             const imms: u6 = @truncate((w >> 10) & 0x3f);
-            const bits_n: u7 = if (sf == 0) 32 else 64;
-            const width: u7 = if (imms >= immr) @as(u7, imms) - immr + 1 else bits_n - immr + imms + 1;
+            const n_bit: u1 = @truncate((w >> 22) & 1);
+            if (opc == 3) return error.Illegal;
+            if (sf == 1 and n_bit != 1) return error.Illegal;
+            if (sf == 0 and (n_bit != 0 or immr >= 32 or imms >= 32)) return error.Illegal;
+            const datasize: u7 = if (sf == 0) 32 else 64;
+            const bm = decodeBitMasks(n_bit, imms, immr, datasize, false) orelse return error.Illegal;
             const src = if (sf == 0) @as(u64, @as(u32, @truncate(self.r(rn)))) else self.r(rn);
-            const rot: u64 = if (sf == 0)
-                @as(u64, std.math.rotr(u32, @as(u32, @truncate(src)), @as(u5, @truncate(immr))))
+            const rotated: u64 = if (sf == 0)
+                @as(u64, std.math.rotr(u32, @as(u32, @truncate(src)), @as(u5, @truncate(immr & 31))))
             else
-                std.math.rotr(u64, src, immr);
-            const mask: u64 = if (width == bits_n) (if (sf == 0) std.math.maxInt(u32) else std.math.maxInt(u64)) else (@as(u64, 1) << @intCast(width)) - 1;
+                std.math.rotr(u64, src, @as(u6, immr & 63));
+            const bot: u64 = rotated & bm.wmask;
             var res: u64 = 0;
             switch (opc) {
                 0 => { // SBFM
-                    const v = rot & mask;
-                    const sign = (v >> @intCast(width - 1)) & 1;
-                    res = if (sign != 0) v | ~mask else v;
+                    const top: u64 = if (((src >> @intCast(imms & @as(u6, if (sf == 0) 31 else 63))) & 1) != 0) std.math.maxInt(u64) else 0;
+                    res = (top & ~bm.tmask) | (bot & bm.tmask);
                 },
                 1 => { // BFM
-                    const wmask: u64 = if (immr == 0) mask else if (sf == 0)
-                        @as(u64, std.math.rotr(u32, @as(u32, @truncate(mask)), @as(u5, @truncate(@as(u7, bits_n) - immr))))
-                    else
-                        std.math.rotr(u64, mask, @as(u6, @intCast(bits_n - immr)));
-                    res = (src & ~wmask) | (rot & mask);
+                    const dst = if (sf == 0) @as(u64, @as(u32, @truncate(self.r(rd)))) else self.r(rd);
+                    const inner = (dst & ~bm.wmask) | (rotated & bm.wmask);
+                    res = (dst & ~bm.tmask) | (inner & bm.tmask);
                 },
-                2 => res = rot & mask, // UBFM
-                else => return error.Illegal,
+                2 => res = bot & bm.tmask, // UBFM
+                else => unreachable,
             }
-            self.setR(rd, if (sf == 0) @as(u64, @as(u32, @truncate(res))) else res);
+            if (sf == 0) res &= std.math.maxInt(u32);
+            self.setR(rd, res);
             return .ok;
         }
         if ((w & 0x1f80_0000) == 0x1380_0000) { // EXTR
@@ -473,6 +567,16 @@ pub const Cpu = struct {
             }
             return .ok;
         }
+        if ((w & 0x1fe0_fc00) == 0x1a00_0000) { // ADC / ADCS / SBC / SBCS
+            const sub = (w >> 30) & 1;
+            const set_flags = (w >> 29) & 1;
+            const carry: u64 = if (self.hasC()) 1 else 0;
+            const b = self.r(rm);
+            const res = addWithCarry(self.r(rn), if (sub == 1) ~b else b, carry, sf);
+            if (set_flags == 1) self.nzcv = flag(res.n, res.z, res.c, res.v);
+            self.setR(rd, if (sf == 0) @as(u64, @as(u32, @truncate(res.res))) else res.res);
+            return .ok;
+        }
         if ((w & 0x1f00_0000) == 0x0a00_0000) { // Logical shifted register
             const opc = (w >> 29) & 3;
             const invert = (w >> 21) & 1; // N: BIC/ORN/EON
@@ -493,7 +597,48 @@ pub const Cpu = struct {
             self.setR(rd, masked);
             return .ok;
         }
-        if ((w & 0x7fe0_0000) == 0x1ac0_0000 and ((w >> 10) & 0x3f) >= 8) { // 2-source shifts/bitcounts
+        // Data-processing (1 source): RBIT/REV16/REV/CLZ/CLS
+        if ((w & 0x7fe0_0000) == 0x5ac0_0000) {
+            const opcode = (w >> 10) & 0x3f;
+            const rn1: u5 = @truncate((w >> 5) & 0x1f);
+            const a = if (sf == 0) @as(u64, @as(u32, @truncate(self.r(rn1)))) else self.r(rn1);
+            const res: u64 = switch (opcode) {
+                0 => if (sf == 0) @as(u64, @bitReverse(@as(u32, @truncate(a)))) else @bitReverse(a), // RBIT
+                1 => blk: { // REV16
+                    const w32: u32 = @truncate(a);
+                    const swapped = (@as(u32, @byteSwap(@as(u16, @truncate(w32)))) |
+                        (@as(u32, @byteSwap(@as(u16, @truncate(w32 >> 16)))) << 16));
+                    break :blk @as(u64, swapped);
+                },
+                2, 3 => if (sf == 0) @as(u64, @byteSwap(@as(u32, @truncate(a)))) else @byteSwap(a), // REV
+                4 => if (sf == 0) @as(u64, @clz(@as(u32, @truncate(a)))) else @as(u64, @clz(a)), // CLZ
+                5 => if (sf == 0) blk: {
+                    const w32: u32 = @truncate(a);
+                    break :blk @as(u64, @clz((w32 ^ (w32 << 1)) | 1) - 1);
+                } else blk: { // CLS
+                    const x = a;
+                    break :blk @as(u64, @clz((x ^ (x << 1)) | 1) - 1);
+                },
+                else => return error.Illegal,
+            };
+            self.setR(rd, if (sf == 0) @as(u64, @as(u32, @truncate(res))) else res);
+            return .ok;
+        }
+        if ((w & 0x7fe0_f800) == 0x1ac0_0800) { // UDIV (opcode 000010) / SDIV (000011)
+            const signed = (w >> 10) & 1;
+            const a = self.r(rn);
+            const b = self.r(rm);
+            const aa = if (sf == 0) @as(u64, @as(u32, @truncate(a))) else a;
+            const bb = if (sf == 0) @as(u64, @as(u32, @truncate(b))) else b;
+            const res: u64 = if (bb == 0) 0 else if (signed == 1)
+                (if (sf == 0) @as(u64, @bitCast(@as(i64, @divTrunc(@as(i32, @bitCast(@as(u32, @truncate(aa)))), @as(i32, @bitCast(@as(u32, @truncate(bb)))))))) else @bitCast(@divTrunc(@as(i64, @bitCast(aa)), @as(i64, @bitCast(bb)))))
+            else
+                aa / bb;
+            self.setR(rd, if (sf == 0) @as(u64, @as(u32, @truncate(res))) else res);
+            return .ok;
+        }
+
+        if ((w & 0x7fe0_0000) == 0x1ac0_0000) { // 2-source shifts/bitcounts
             const opcode = (w >> 10) & 0x3f;
             const shifted_rm: u5 = @truncate((w >> 16) & 0x1f);
             const a = if (sf == 0) @as(u64, @as(u32, @truncate(self.r(rn)))) else self.r(rn);
@@ -503,19 +648,9 @@ pub const Cpu = struct {
                 0x09 => shiftValue(a, 1, b, sf), // LSRV
                 0x0a => shiftValue(a, 2, b, sf), // ASRV
                 0x0b => shiftValue(a, 3, b, sf), // RORV
-                0x10 => @intCast(@clz(a)), // CLZ
-                0x11 => if (sf == 0) blk: {
-                    const w32: u32 = @truncate(self.r(rn));
-                    break :blk @intCast(@clz((w32 ^ (w32 << 1)) | 1));
-                } else @intCast(@clz((self.r(rn) ^ (self.r(rn) << 1)) | 1)), // CLS
-                0x12 => @bitReverse(a), // RBIT
-                0x13 => @as(u64, @byteSwap(@as(u16, @truncate(a)))), // REV16
-                0x14 => if (sf == 0) @as(u64, @byteSwap(@as(u32, @truncate(a)))) else @byteSwap(a), // REV
-                0x15 => @as(u64, @byteSwap(@as(u32, @truncate(a)))), // REV32
                 else => return error.Illegal,
             };
-            const out = if (opcode == 0x10 or opcode == 0x11 or opcode == 0x14) res else (if (sf == 0) @as(u64, @as(u32, @truncate(res))) else res);
-            self.setR(rd, out);
+            self.setR(rd, if (sf == 0) @as(u64, @as(u32, @truncate(res))) else res);
             return .ok;
         }
         if ((w & 0x3fe0_0000) == 0x1a80_0000) { // CSEL / CSINC / CSINV / CSNEG
@@ -583,20 +718,6 @@ pub const Cpu = struct {
             self.setR(rd, if (sf == 0) @as(u64, @as(u32, @truncate(res))) else res);
             return .ok;
         }
-        if ((w & 0x7fe0_f800) == 0x1ac0_0800) { // UDIV (opcode 000010) / SDIV (000011)
-            const signed = (w >> 10) & 1;
-            const a = self.r(rn);
-            const b = self.r(rm);
-            const aa = if (sf == 0) @as(u64, @as(u32, @truncate(a))) else a;
-            const bb = if (sf == 0) @as(u64, @as(u32, @truncate(b))) else b;
-            const res: u64 = if (bb == 0) 0 else if (signed == 1)
-                (if (sf == 0) @as(u64, @bitCast(@as(i64, @divTrunc(@as(i32, @bitCast(@as(u32, @truncate(aa)))), @as(i32, @bitCast(@as(u32, @truncate(bb)))))))) else @bitCast(@divTrunc(@as(i64, @bitCast(aa)), @as(i64, @bitCast(bb)))))
-            else
-                aa / bb;
-            self.setR(rd, if (sf == 0) @as(u64, @as(u32, @truncate(res))) else res);
-            return .ok;
-        }
-
         // ---- Loads and stores ----------------------------------------------------
         if (try self.loadStore(w)) return .ok;
 
@@ -606,9 +727,165 @@ pub const Cpu = struct {
         return error.Illegal;
     }
 
+    fn maskFor(size: u3) u64 {
+        return switch (size) {
+            0 => 0xff,
+            1 => 0xffff,
+            2 => 0xffff_ffff,
+            else => 0xffff_ffff_ffff_ffff,
+        };
+    }
+
     fn loadStore(self: *Cpu, w: u32) StepError!bool {
         // SIMD/FP loads and stores (bit 26 = V = 1) are handled by fp.zig.
         if ((w & 0x0400_0000) != 0) return false;
+        // Load/store exclusive, load-acquire/store-release (bits 29..24 = 0b001000)
+        if ((w & 0x3f00_0000) == 0x0800_0000) {
+            const size: u3 = @truncate((w >> 30) & 3);
+            const bytes: u64 = @as(u64, 1) << size;
+            const o2 = (w >> 23) & 1;
+            const L = (w >> 22) & 1;
+            const o1 = (w >> 21) & 1;
+            const rs: u5 = @truncate((w >> 16) & 0x1f);
+            const o0 = (w >> 15) & 1;
+            const rt2: u5 = @truncate((w >> 10) & 0x1f);
+            const rn: u5 = @truncate((w >> 5) & 0x1f);
+            const rt: u5 = @truncate(w);
+            // CAS/CASA/CASL/CASAL: o2=1, o1=1, Rt2=31; bit 22 = acquire,
+            // bit 15 = release. Guest is single-threaded, so all are equivalent.
+            if (o2 == 1 and o1 == 1 and rt2 == 0x1f) {
+                const addr = self.spOrR(rn);
+                const old = try self.readMem(addr, bytes, false);
+                if ((old & maskFor(size)) == (self.r(rs) & maskFor(size))) {
+                    try self.writeMem(addr, bytes, self.r(rt));
+                }
+                if (size < 3) {
+                    self.setR(rs, @as(u64, @as(u32, @truncate(old))));
+                } else {
+                    self.setR(rs, old);
+                }
+                return true;
+            }
+            if (o2 == 0 and o1 == 0) {
+                if (L == 1) {
+                    // LDXR / LDAXR
+                    const val = try self.readMem(self.spOrR(rn), bytes, false);
+                    self.setR(rt, val);
+                } else {
+                    // STXR / STLXR; no concurrency in the guest, so always succeed
+                    try self.writeMem(self.spOrR(rn), bytes, self.r(rt));
+                    self.setR(rs, 0);
+                }
+                return true;
+            }
+            // CASP/CASPA/CASPL/CASPAL: bit31=0, o2=0, o1=1, Rt2=31;
+            // bit30=sz (0 => 32-bit pair, 1 => 64-bit pair).
+            if (((w >> 31) & 1) == 0 and o2 == 0 and o1 == 1 and rt2 == 0x1f) {
+                const pair_bytes: u64 = if (size == 1) 8 else 4;
+                const pair_mask: u64 = if (size == 1) 0xffff_ffff_ffff_ffff else 0xffff_ffff;
+                const addr = self.spOrR(rn);
+                const old_lo = try self.readMem(addr, pair_bytes, false) & pair_mask;
+                const old_hi = try self.readMem(addr + pair_bytes, pair_bytes, false) & pair_mask;
+                const cmp_lo = self.r(rs) & pair_mask;
+                const cmp_hi = self.r(rs + 1) & pair_mask;
+                if (old_lo == cmp_lo and old_hi == cmp_hi) {
+                    try self.writeMem(addr, pair_bytes, self.r(rt) & pair_mask);
+                    try self.writeMem(addr + pair_bytes, pair_bytes, self.r(rt + 1) & pair_mask);
+                }
+                self.setR(rs, old_lo);
+                self.setR(rs + 1, old_hi);
+                return true;
+            }
+            if (((w >> 31) & 1) == 1 and o2 == 0 and o1 == 1) {
+                if (L == 1) {
+                    // LDXP / LDAXP
+                    const addr = self.spOrR(rn);
+                    const a = try self.readMem(addr, bytes, false);
+                    const b = try self.readMem(addr + bytes, bytes, false);
+                    self.setR(rt, a);
+                    self.setR(rt2, b);
+                } else {
+                    // STXP / STLXP
+                    const addr = self.spOrR(rn);
+                    try self.writeMem(addr, bytes, self.r(rt));
+                    try self.writeMem(addr + bytes, bytes, self.r(rt2));
+                    self.setR(rs, 0);
+                }
+                return true;
+            }
+            if (o2 == 1 and o1 == 0 and o0 == 1 and rs == 0x1f) {
+                // LDAR / STLR
+                if (L == 1) {
+                    self.setR(rt, try self.readMem(self.spOrR(rn), bytes, false));
+                } else {
+                    try self.writeMem(self.spOrR(rn), bytes, self.r(rt));
+                }
+                return true;
+            }
+            return false;
+        }
+        // LDAPR (LDAPRB/LDAPRH/LDAPR W/LDAPR X, FEAT_LRCPC):
+        //   size 111000 10 1 11111 1100 00 Rn Rt
+        if ((w & 0x3fff_fc00) == 0x38bf_c000) {
+            const size: u3 = @truncate((w >> 30) & 3);
+            const bytes: u64 = @as(u64, 1) << size;
+            const rn: u5 = @truncate((w >> 5) & 0x1f);
+            const rt: u5 = @truncate(w);
+            const val = try self.readMem(self.spOrR(rn), bytes, false);
+            self.setR(rt, val & maskFor(size));
+            return true;
+        }
+        // LSE atomic memory operations (bits 29..24 = 0b111000, bit 21 = 1)
+        if ((w & 0x3f00_0000) == 0x3800_0000 and ((w >> 21) & 1) == 1 and ((w >> 10) & 3) == 0) {
+            const size: u3 = @truncate((w >> 30) & 3);
+            const bytes: u64 = @as(u64, 1) << size;
+            const rs: u5 = @truncate((w >> 16) & 0x1f);
+            const is_swp = (w >> 15) & 1;
+            const opc = (w >> 12) & 7;
+            if (is_swp == 1 and opc != 0) return false;
+            const rn: u5 = @truncate((w >> 5) & 0x1f);
+            const rt: u5 = @truncate(w);
+            const addr = self.spOrR(rn);
+            const mask = maskFor(size);
+            const old = try self.readMem(addr, bytes, false);
+            const arg = self.r(rs) & mask;
+            var newval: u64 = old & mask;
+            const old_m = old & mask;
+            if (is_swp == 1) {
+                newval = arg;
+            } else switch (opc) {
+                0 => newval = (old_m +% arg) & mask,
+                1 => newval = old_m & ~arg,
+                2 => newval = old_m ^ arg,
+                3 => newval = old_m | arg,
+                4 => {
+                    const a: i64 = if (size == 3) @bitCast(old_m) else @as(i64, @as(i32, @bitCast(@as(u32, @truncate(old_m)))));
+                    const b: i64 = if (size == 3) @bitCast(arg) else @as(i64, @as(i32, @bitCast(@as(u32, @truncate(arg)))));
+                    newval = @as(u64, @bitCast(@max(a, b))) & mask;
+                },
+                5 => {
+                    const a: i64 = if (size == 3) @bitCast(old_m) else @as(i64, @as(i32, @bitCast(@as(u32, @truncate(old_m)))));
+                    const b: i64 = if (size == 3) @bitCast(arg) else @as(i64, @as(i32, @bitCast(@as(u32, @truncate(arg)))));
+                    newval = @as(u64, @bitCast(@min(a, b))) & mask;
+                },
+                6 => newval = @max(old_m, arg),
+                7 => newval = @min(old_m, arg),
+                else => return false,
+            }
+            try self.writeMem(addr, bytes, newval);
+            self.setR(rt, if (size < 3) @as(u64, @as(u32, @truncate(old_m))) else old_m);
+            return true;
+        }
+        // LDRAA/LDRAB (authenticated 64-bit load)
+        if ((w & 0xffe0_0400) == 0xf820_0400) {
+            const imm9: i64 = signExtend((w >> 12) & 0x1ff, 9);
+            const rn: u5 = @truncate((w >> 5) & 0x1f);
+            const rt: u5 = @truncate(w);
+            const addr = self.spOrR(rn) +% @as(u64, @bitCast(imm9));
+            const val = try self.readMem(addr, 8, false);
+            self.setR(rt, val & 0x00ff_ffff_ffff_ffff);
+            return true;
+        }
         // LDR/STR unsigned immediate (opc: 0=store, 1=load, 2=LDRSW, 3=PRFM)
         if ((w & 0x3b00_0000) == 0x3900_0000) {
             const size: u3 = @truncate((w >> 30) & 3);
@@ -680,17 +957,21 @@ pub const Cpu = struct {
             }
             return true;
         }
-        // LDR literal
+        // LDR literal: opc is bits 31..30 (00 LDR W, 01 LDR X, 10 LDRSW, 11 PRFM)
         if ((w & 0x3b00_0000) == 0x1800_0000) {
-            const opc: u2 = @truncate((w >> 22) & 3);
-            const imm19: i64 = signExtend((w >> 5) & 0x7ffff, 19);
+            const opc: u2 = @truncate((w >> 30) & 3);
+            const imm19: i64 = signExtend((w >> 5) & 0x7ffff, 19) * 4; // encoded in 32-bit words
             const addr = self.pc +% @as(u64, @bitCast(imm19));
             const rt: u5 = @truncate(w);
             if (opc == 0) {
                 self.setR(rt, try self.readMem(addr, 4, false));
             } else if (opc == 1) {
                 self.setR(rt, try self.readMem(addr, 8, false));
-            } else return error.Illegal;
+            } else if (opc == 2) {
+                self.setR(rt, try self.readMem(addr, 4, true));
+            } else {
+                // PRFM literal: no-op
+            }
             return true;
         }
         // LDP / STP (general registers; SIMD pairs handled in fp.zig)

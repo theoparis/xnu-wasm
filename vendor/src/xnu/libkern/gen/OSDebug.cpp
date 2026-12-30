@@ -254,8 +254,14 @@ pad:
 #endif
 	} while (++i < maxAddrs);
 	frame = i;
+#elif defined(__wasm__)
+	/* wasm keeps return addresses off linear memory: no frames to walk */
+	(void)bt;
+	(void)maxAddrs;
+	frame = 0;
 #else
 #error arch
+
 #endif
 	return frame;
 }

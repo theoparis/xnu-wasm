@@ -555,10 +555,11 @@ IOGetLastPageNumber(void)
 		}
 	}
 	return highest;
-#elif __arm64__
+#elif __arm64__ || __wasm__
 	return 0;
 #else
 #error unknown arch
+
 #endif
 }
 

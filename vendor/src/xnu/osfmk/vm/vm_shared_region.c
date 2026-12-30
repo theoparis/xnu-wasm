@@ -61,6 +61,8 @@
 #include <mach/machine.h>
 
 #include <vm/vm_map_internal.h>
+#include <vm/vm_fault.h>
+#include <vm/vm_page_internal.h>
 #include <vm/vm_map_lock_internal.h>
 #include <vm/vm_memory_entry_xnu.h>
 #include <vm/vm_shared_region_internal.h>
@@ -700,7 +702,7 @@ vm_shared_region_create(
 	/* figure out the correct settings for the desired environment */
 	if (is_64bit) {
 		switch (cputype) {
-#if defined(__arm64__)
+#if defined(__arm64__) || defined(__wasm__)
 		case CPU_TYPE_ARM64:
 			base_address = SHARED_REGION_BASE_ARM64;
 			size = SHARED_REGION_SIZE_ARM64;
@@ -1630,6 +1632,36 @@ vm_shared_region_map_file_setup(
 			 */
 			int copyin_err =
 			    copyin((user_addr_t)mappings->sms_file_offset, (void *)kaddr, mappings->sms_size);
+			printf("[dynregion] userptr=%#llx kaddr=%#llx taddr=%#llx err=%d w0=%#llx w1=%#llx\n",
+			    (unsigned long long)mappings->sms_file_offset, (unsigned long long)kaddr,
+			    (unsigned long long)(mappings[0].sms_address - sr_base_address), copyin_err,
+			    *(unsigned long long*)kaddr, *(unsigned long long*)(kaddr+8));
+#if defined(__wasm__)
+			/*
+			 * wasm has no kernel page fault, so copyin() wrote to linear
+			 * address kaddr rather than object's backing pages.  Materialize
+			 * object's pages and copy the data in directly.
+			 */
+			if (!copyin_err) {
+				vm_object_lock(object);
+				for (vm_object_offset_t off = 0; off < obj_size; off += PAGE_SIZE) {
+					vm_page_t m = vm_page_lookup(object, off);
+					if (m == VM_PAGE_NULL) {
+						m = vm_page_grab();
+						if (m != VM_PAGE_NULL) {
+							vm_page_insert(m, object, off);
+						}
+					}
+					if (m != VM_PAGE_NULL) {
+						memcpy((void *)ptoa(VM_PAGE_GET_PHYS_PAGE(m)),
+						    (const void *)(kaddr + off), PAGE_SIZE);
+						m->vmp_dirty = TRUE;
+						m->vmp_busy = FALSE;
+					}
+				}
+				vm_object_unlock(object);
+			}
+#endif
 			vm_map_remove(kernel_map, kaddr, kaddr + obj_size);
 			if (copyin_err) {
 				printf("%s(): for fd==-1 copyin(%p) failed, errno=%d\n", __func__, (void*)mappings->sms_file_offset, copyin_err);
@@ -1672,7 +1704,11 @@ vm_shared_region_map_file_setup(
 				mappings[0].sms_max_prot & VM_PROT_ALL,
 				VM_INHERIT_DEFAULT);
 			if (kr != KERN_SUCCESS) {
-				printf("%s(): for fd==-1 vm_map_enter() in SR failed\n", __func__);
+				printf("%s(): for fd==-1 vm_map_enter() in SR failed min=%#llx max=%#llx size=%#x mapmin=%#llx mapmax=%#llx target=%#llx\n",
+				    __func__, (unsigned long long)sr_map->min_offset, (unsigned long long)sr_map->max_offset,
+				    vm_map_round_page(mappings[0].sms_size, VM_MAP_PAGE_MASK(sr_map)),
+				    (unsigned long long)mappings[0].sms_address, (unsigned long long)sr_base_address,
+				    (unsigned long long)target_address);
 				vm_object_deallocate(object);
 				break;
 			}
@@ -3743,7 +3779,7 @@ vm_commpage_enter(
 	task_t          task,
 	boolean_t       is64bit)
 {
-#if   defined(__arm64__)
+#if   defined(__arm64__) || defined(__wasm__)
 #pragma unused(is64bit)
 	(void)task;
 	(void)map;

@@ -992,7 +992,7 @@ bank_task_alloc_init(task_t task)
 #if CONFIG_THREAD_GROUPS
 	new_bank_task->bt_thread_group = thread_group_retain(task_coalition_get_thread_group(task));
 #endif /* CONFIG_THREAD_GROUPS */
-#if CONFIG_COALITIONS
+#if CONFIG_COALITIONS && CONFIG_TELEMETRY
 	coalition_t rsrc_coal = task->coalition[COALITION_TYPE_RESOURCE];
 	new_bank_task->bt_rsrc_coal_id = rsrc_coal != COALITION_NULL ? coalition_id(rsrc_coal) : 0;
 #endif /* CONFIG_COALITIONS */
@@ -1808,7 +1808,7 @@ bank_get_bank_account_thread_group(bank_account_t bank_account __unused)
 static uint64_t
 bank_get_bank_account_holder_resource_coalition_id(bank_account_t bank_account __unused)
 {
-#if CONFIG_COALITIONS
+#if CONFIG_COALITIONS && CONFIG_TELEMETRY
 	if (bank_account != BANK_ACCOUNT_NULL) {
 		bank_task_t bank_task = bank_account->ba_holder;
 		if (bank_task != BANK_TASK_NULL) {

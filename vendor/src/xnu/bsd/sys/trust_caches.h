@@ -107,7 +107,8 @@ static_trust_cache_capabilities(
  */
 kern_return_t
 check_trust_cache_runtime_for_uuid(
-	const uint8_t check_uuid[kUUIDSize]);
+	const uint8_t check_uuid[kUUIDSize
+]);
 
 /**
  * Unload a trust cache from the system given a UUID. Depending on the implementation, this

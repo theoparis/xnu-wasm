@@ -203,7 +203,7 @@ extern kern_return_t iokit_lookup_raw_current_task(mach_port_name_t name, ipc_ko
 
 #ifndef MACH_KERNEL_PRIVATE
 typedef struct ipc_kmsg * ipc_kmsg_t;
-extern ipc_kmsg_t ipc_kmsg_alloc_uext_reply(size_t);
+extern ipc_kmsg_t ipc_kmsg_alloc_uext_reply(mach_msg_size_t);
 extern mach_msg_header_t * ikm_header(ipc_kmsg_t);
 extern void * ikm_udata_from_header(
 	ipc_kmsg_t              kmsg);

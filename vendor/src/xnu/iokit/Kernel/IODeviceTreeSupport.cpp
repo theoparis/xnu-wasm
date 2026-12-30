@@ -1134,7 +1134,7 @@ IODTSetResolving( IORegistryEntry *        regEntry,
 	return;
 }
 
-#if  defined(__arm64__)
+#if  defined(__arm64__) || defined(__wasm__)
 static SInt64
 DefaultCompare( UInt32 cellCount, UInt32 left[], UInt32 right[] )
 {

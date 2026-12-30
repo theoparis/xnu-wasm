@@ -253,7 +253,7 @@ extern vm_offset_t other_percpu_base(int cpu_number);
  * except by the macros above, or architecture specific code.
  */
 
-#define __percpu                        __attribute__((section("__DATA, __percpu")))
+#define __percpu                        __attribute__((section(__XNU_SEGSECT("__DATA", "__percpu"))))
 #define __PERCPU_NAME(name)             percpu_slot_ ## name
 #define __PERCPU_ADDR(name)             ((vm_address_t)&__PERCPU_NAME(name))
 #define __PERCPU_TYPE(name)             typeof(&__PERCPU_NAME(name))

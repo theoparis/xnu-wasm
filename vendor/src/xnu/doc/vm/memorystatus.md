@@ -3,6 +3,7 @@
 Dealing with memory pressure by forcibly recovering pages.
 
 ## Overview
+
 <a name="overview"></a>
 
 The xnu memorystatus subsystem is responsible for recovering the system when we're running dangerously low
@@ -20,14 +21,16 @@ In addition to monitoring system level resources, the memorystatus code is also 
 for killing processes that go over their per-process memory limits.
 
 The memorystatus contains code to perform four actions in response to resource shortages:
+
 - Kill Processes
 - Freeze Processes
 - Send warning notifications
 - Swap memory from apps
 
-Each of these actions are  covered in their own document in this folder.
+Each of these actions are covered in their own document in this folder.
 
 ## Code Layout
+
 <a name="code-layout"></a>
 
 The memorystatus code lives on the BSD side of xnu. It's comprised of the following C files:
@@ -44,20 +47,23 @@ The memorystatus code lives on the BSD side of xnu. It's comprised of the follow
   Contains both the policy and mechanical bits to send out memory pressure notifications. See `doc/vm/memorystatus_notify.md`
 
 And the following headers:
+
 - `bsd/kern/kern_memorystatus_internal.h`
 - `bsd/sys/kern_memorystatus_notify.h`
 - `bsd/sys/kern_memorystatus_freeze.h`
 - `bsd/sys/kern_memorystatus.h`
 
 ## Design
+
 <a name="design"></a>
 
 The memorystatus subsystem is designed around a central health check.
-All of the fields in this health check are defined in the `memorystatus_system_health_t` struct. See `bsd/kern/kern_memorystatus_internal.h` for the struct definition. 
+All of the fields in this health check are defined in the `memorystatus_system_health_t` struct. See `bsd/kern/kern_memorystatus_internal.h` for the struct definition.
 
 Most of the monitoring and actions taken by the memorystatus subsystem happen in the `memorystatus_thread` (`bsd/kern/kern_memorystatus.c`). However, there are some synchronous actions that happen on other threads. See `doc/vm/memorystatus_kills.md` for more documentation on specific kill types.
 
 Whenever it's woken up the memorystatus thread does the following:
+
 1. Fill in the system health state by calling `memorystatus_health_check`)
 1. Log this state to the os log (or serial if we're early in boot)
 1. Check if the system is healthy via `memorystatus_is_system_healthy`
@@ -66,7 +72,7 @@ Whenever it's woken up the memorystatus thread does the following:
 
 Notice that the memorystatus thread does not explicitly check why it was woken up.
 To keep the synchronization simple, anytime a resource shortage is detected the memorystatus
-thread is woken up *blindly* and it will do a full system health check.
+thread is woken up _blindly_ and it will do a full system health check.
 
 ### Jetsam Bands
 
@@ -79,28 +85,30 @@ Many kill types kill in ascending jetsam priority level. See `doc/vm/memorystatu
 The jetsam band is either asserted by [RunningBoard](https://stashweb.sd.apple.com/projects/COREOS/repos/runningboard/browse) (apps and runningboard managed daemons) or determined by the jetsam priority set in the [JetsamProperties](https://stashweb.sd.apple.com/projects/COREOS/repos/jetsamproperties/browse) database.
 
 For reference, here are some of the band numbers:
-| Band Number | Name | Description |
-| ----------- | ---- | ----------- |
-| 0 | `JETSAM_PRIORITY_IDLE` | Idle processes |
-| 30 | `JETSAM_PRIORITY_BACKGROUND` | Docked apps on iOS. Some active daemons on other platforms. |
-| 40 | `JETSAM_PRIORITY_MAIL` | Docked apps on watchOS. Some active daemons on other platforms. |
-| 75 | `JETSAM_PRIORITY_FREEZER` | Suspended & frozen processes |
-| 100 | `JETSAM_PRIORITY_FOREGROUND` | Foreground app processes |
-| 140 | - | mediaserverd |
-| 160 | `JETSAM_PRIORITY_HOME` | SpringBoard |
-| 180 | `JETSAM_PRIORITY_IMPORTANT` | RunningBoard, watchdogd, thermalmonitord, etc.. |
-| 190 | `JETSAM_PRIORITY_CRITICAL` | CommCenter |
+
+| Band Number | Name                         | Description                                                     |
+| ----------- | ---------------------------- | --------------------------------------------------------------- |
+| 0           | `JETSAM_PRIORITY_IDLE`       | Idle processes                                                  |
+| 30          | `JETSAM_PRIORITY_BACKGROUND` | Docked apps on iOS. Some active daemons on other platforms.     |
+| 40          | `JETSAM_PRIORITY_MAIL`       | Docked apps on watchOS. Some active daemons on other platforms. |
+| 75          | `JETSAM_PRIORITY_FREEZER`    | Suspended & frozen processes                                    |
+| 100         | `JETSAM_PRIORITY_FOREGROUND` | Foreground app processes                                        |
+| 140         | -                            | mediaserverd                                                    |
+| 160         | `JETSAM_PRIORITY_HOME`       | SpringBoard                                                     |
+| 180         | `JETSAM_PRIORITY_IMPORTANT`  | RunningBoard, watchdogd, thermalmonitord, etc..                 |
+| 190         | `JETSAM_PRIORITY_CRITICAL`   | CommCenter                                                      |
 
 See the full jetsam band reference on [confluence](https://confluence.sd.apple.com/display/allOSSystemsInternals/Jetsam#Jetsam-JetsamPriorities).
 
 ### Daemon lifecycle
 
 The memorystatus subsystem is heavily intertwined with daemon lifecycle. A full discussion of daemon lifecycle is outside the scope of this document. If you're curious, here are some good resources:
+
 - [Daemon Overview](https://confluence.sd.apple.com/display/allOSSystemsInternals/Daemons#)
 - [RunningBoard's Process Management Documentation](https://confluence.sd.apple.com/display/allOSSystemsInternals/Process+Management+Paradigms)
-- [PressuredExit (A.K.A. activity tracking)](https://confluence.sd.apple.com/display/allOSSystemsInternals/Pressured+Exit) 
+- [PressuredExit (A.K.A. activity tracking)](https://confluence.sd.apple.com/display/allOSSystemsInternals/Pressured+Exit)
 
-From the perspective of memorystatus there are essentially two kinds of processes: managed and unmanaged. Managed processes have their lifecycle managed by RunningBoard and have the `P_MEMSTAT_MANAGED` bit set on the `p_memstat_state` field. RunningBoard moves these processes between different jetsam bands based on their open assertions. 
+From the perspective of memorystatus there are essentially two kinds of processes: managed and unmanaged. Managed processes have their lifecycle managed by RunningBoard and have the `P_MEMSTAT_MANAGED` bit set on the `p_memstat_state` field. RunningBoard moves these processes between different jetsam bands based on their open assertions.
 
 Unmanaged processes go into their active jetsam band when they take out transactions.
 
@@ -111,6 +119,7 @@ Daemons have different memory limits when they're inactive (in band 0) vs. activ
 Memorystatus makes most memory decisions based on the `memorystatus_available_pages` metric. This metric reflects the number of pages that memorystatus thinks could quickly be made free. This metric is defined in the `VM_CHECK_MEMORYSTATUS` macro in `osfmk/vm/vm_page.h`.
 
 Currently on non-macOS systems, it's defined as `pageable_external + free + secluded_over_target + purgeable`. Breaking that down:
+
 - `pageable_external`: file backed page count
 - `free`: free page count
 - `secluded_over_target`: `(vm_page_secluded_count - vm_page_secluded_target)`. This target comes from the device tree `kern.secluded_mem_mb`. Secluded memory is a special pool of memory that's intended for the camera so that it can startup faster on memory constrained systems.
@@ -127,18 +136,19 @@ The following configurable (EDT) thresholds determine which actions to take when
 - `kern.memstat_idle_mb`: only processes whose priority is `JETSAM_PRIORITY_IDLE` may be killed (see `JETSAM_REASON_MEMORY_IDLE_EXIT`)
 - `kern.memstat_critical_mb`: any process may be killed in ascending jetsam priority order (see `JETSAM_REASON_MEMORY_VMPAGESHORTAGE`)
 
-\*Note that the memorystatus pressure threshold does *not* determine the "system memory pressure level" (used to send pressure notifications and trigger sustained-pressure jetsams), which is monitored via a different subsystem.
+\*Note that the memorystatus pressure threshold does _not_ determine the "system memory pressure level" (used to send pressure notifications and trigger sustained-pressure jetsams), which is monitored via a different subsystem.
 
 ## Threads
+
 <a name="threads"></a>
 
 This section lists the threads that comprise the memorystatus subsystem. More details on each thread are below.
 
-| Thread name | Main function | wake event |
-| ----------- | ------------- | ---------- |
-| VM\_memorystatus\_1 | `memorystatus_thread` | `jt_wakeup_cond` in `jetsam_thread_state_t` |
-| VM\_freezer | `memorystatus_freeze_thread` | `memorystatus_freeze_wakeup` |
-| VM\_pressure | `vm_pressure_thread` | `vm_pressure_thread` |
+| Thread name         | Main function                | wake event                                  |
+| ------------------- | ---------------------------- | ------------------------------------------- |
+| VM\_memorystatus\_1 | `memorystatus_thread`        | `jt_wakeup_cond` in `jetsam_thread_state_t` |
+| VM\_freezer         | `memorystatus_freeze_thread` | `memorystatus_freeze_wakeup`                |
+| VM\_pressure        | `vm_pressure_thread`         | `vm_pressure_thread`                        |
 
 ### VM\_memorystatus\_1
 
@@ -166,6 +176,7 @@ When awoken it calls `consider_vm_pressure_events` which winds its way to `memor
 On macOS this thread also does idle exit kills.
 
 ## Snapshots
+
 <a name="snapshots"></a>
 The memorystatus subsystem provides a snapshot mechanism so that
 ReportCrash can generate JetsamEvent.ips files. These files contain
@@ -175,11 +186,13 @@ some kills. The snapshot data structure is `memorystatus_jetsam_snapshot_t` defi
 **NB**: Posting the snapshot just means sending a notification to userspace that the snapshot is ready. Userspace (currently OSAnalytics) must make the `memorystatus_control` syscall with the `MEMORYSTATUS_CMD_GET_JETSAM_SNAPSHOT` subcommand to retrieve the snapshot. See `memorystatus_cmd_get_jetsam_snapshot` in `bsd/kern/kern_memorystatus.c` for details. Since we only have one global snapshot its cleared on read and thus can only have 1 consumer in userspace.
 
 ### Freezer Snapshot
+
 The freezer snapshot, `memorystatus_jetsam_snapshot_freezer`, is a second global jetsam snapshot object. It reuses the snapshot struct definition but only contains apps that have been jetsammed.
 dasd reads this snapshot and uses it as an input for its freezer recommendation algorithm. However, we're not currently using the dasd recommendation algorithm for the freezer so this snapshot really only serves a diagnostic purpose today.
-This snapshot is also reset when dasd reads it. Note that it has to be separate from the OSAnalytics snapshot so that these daemons can read the snapshots independently. 
+This snapshot is also reset when dasd reads it. Note that it has to be separate from the OSAnalytics snapshot so that these daemons can read the snapshots independently.
 
 ## Dumping Caches
+
 <a name="dumping-caches"></a>
 
 In general system caches should be cleared before we do higher band jetsams. Userspace entities should do this via purgeable memory if possible, or memory pressure notifications if not. In the kernel, memorystatus calls `memorystatus_approaching_fg_band` when we're about to do a fg band kill. This in turn calls `memorystatus_dump_caches` to clear the PPLs cache and purge all task corpses. This also sends out a notification to other entities to clear their caches (see `memorystatus_issue_fg_band_notify`). To avoid unnecessary corpse forking and purging, memorystatus blocks all additional corpse creation after it purges them until the system returns to a healthy state.

@@ -10,11 +10,11 @@ IPC kmsg have a complex in memory layout that is designed to separate kernel
 pointers from user controled data. There are 4 layouts that we'll present in
 this section.
 
-
 ### Mach messages
 
 IPC kmsg is meant to wrap a Mach message, which is made of 4 different parts,
 some of them optional:
+
 - a header (`mach_msg_header_t`) is always present;
 - if `msgh_bits` has the `MACH_MSGH_BITS_COMPLEX` bit set, then a descriptor
   count and array of descriptors follows;
@@ -72,6 +72,7 @@ Note that subsystems like MIG used to assume that the entire Mach message
 from header to trailer was in contiguous memory, but that is no longer true,
 and a Mach message in the kernel can be split in 3 separate non contiguous
 parts:
+
 - its header + descriptors (which contain kernel pointers in kernel);
 - its pure data body and trailer;
 - its auxiliary data payload.
@@ -371,6 +372,7 @@ improve their early primitives.
 In order to make descriptor pointers unattractive, XNU now signs these
 descriptors inside the kernel anywhere it uses descriptors, by expanding
 the types to form a union between:
+
 - a user type prefixed with `u_`,
 - an unsigned pointer variant prefixed with `kext_`,
 - a signed pointer (keeping its current name).
@@ -414,6 +416,7 @@ the ABI is already set and signing kernel pointers would be an ABI break.
 
 Fortunately, IPC kmsgs are not ABI, and the way kernel extensions
 interact with Mach is via three calls:
+
 - `mach_msg_send_from_kernel` to perform "one way" messaging,
 - `mach_msg_rpc_from_kernel` to perform query/reply messaging,
 - `mach_msg_destroy_from_kernel` to dispose of the rights in a message buffer.
@@ -444,4 +447,3 @@ shape or form, the signature is being validated and the descriptor count
 of the message returned as a side effect of checking the signature. This
 descriptor count is then used as the source of truth for indexing in
 descriptors, which should dramatically reduce tampering risks.
-

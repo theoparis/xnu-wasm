@@ -106,7 +106,7 @@ __options_decl(waitq_wakeup_flags_t, uint32_t, {
 });
 
 /* Opaque sizes and alignment used for struct verification */
-#if __arm__ || __arm64__
+#if __arm__ || __arm64__ || __wasm__
 	#define WQ_OPAQUE_ALIGN   __BIGGEST_ALIGNMENT__
 	#if __arm__
 		#define WQ_OPAQUE_SIZE   32

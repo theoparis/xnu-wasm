@@ -103,7 +103,7 @@
 	LEAF(_##trap_name, 0)	\
 	_kernel_trap_##num_args(trap_name, trap_number)
 
-#elif defined(__arm64__)
+#elif (defined(__arm64__) || defined(__wasm__))
 
 #include <mach/machine/vm_param.h>
 

@@ -22,6 +22,7 @@ way a test can exercise full stack including SBAPI and expression handlers.
 ## How to run tests
 
 Standalone tests do not need LLDB and can be run with:
+
 ```sh
 PYTHON=tools/lldbmacros python3 tools/lldbmacros/tests/runtest.py <kernel>
 ```
@@ -35,9 +36,9 @@ PYTHONPATH="tools/lldbmacros:`xcrun --toolchain ios lldb -P`"xcrun --toolchain i
 
 Default runner supports few options:
 
-  * `-v` enables verbose output from unit test framework
-  * `-d` enables debug logging and more detailed exception reports
-  * `-c <path>` outputus HTML coverage if `coverage` module is installed
+- `-v` enables verbose output from unit test framework
+- `-d` enables debug logging and more detailed exception reports
+- `-c <path>` outputus HTML coverage if `coverage` module is installed
 
 ## Mocking framework
 
@@ -48,12 +49,12 @@ this framework.
 
 A test developer has three options how to handle mocking in a test:
 
-* `unittest.mock` that covers general purpose Python mocking.
-* `lldbmock.valuemock` designed to mock away `value` class instances.
-* `lldbmock.memorymock` designed to provide real object in target's memory.
+- `unittest.mock` that covers general purpose Python mocking.
+- `lldbmock.valuemock` designed to mock away `value` class instances.
+- `lldbmock.memorymock` designed to provide real object in target's memory.
 
 Examples of usage can be found in: \
-    `tools/lldbmacros/tests/lldb_tests/test_examples.py`
+`tools/lldbmacros/tests/lldb_tests/test_examples.py`
 
 ### lldbmock.valuemock
 
@@ -81,7 +82,6 @@ members.
 
 The framework provides two kinds of mocks:
 
-  * `RawMock` that is suitable to place unstructured data into target's memory.
-  * `MemoryMock` that mirrors given `SBType` and serializes data into target's
-    memory.
-
+- `RawMock` that is suitable to place unstructured data into target's memory.
+- `MemoryMock` that mirrors given `SBType` and serializes data into target's
+  memory.

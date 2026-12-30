@@ -291,6 +291,18 @@
 #define __restrict      restrict
 #endif
 
+/*
+ * Prefix of C symbol names in assembly labels: Mach-O adds "_", the wasm
+ * kernel's object format uses the names as they are.
+ */
+#ifndef __XNU_SYM_PREFIX
+#if defined(KERNEL) && defined(__wasm__)
+#define __XNU_SYM_PREFIX ""
+#else
+#define __XNU_SYM_PREFIX "_"
+#endif
+#endif
+
 /* Compatibility with compilers and environments that don't support the
  * nullability feature.
  */
@@ -677,7 +689,7 @@
 #define __DARWIN_ONLY_VERS_1050         0
 #if defined(__x86_64__)
 #define __DARWIN_SUF_DARWIN14   "_darwin14"
-#define __DARWIN14_ALIAS(sym)   __asm("_" __STRING(sym) __DARWIN_SUF_DARWIN14)
+#define __DARWIN14_ALIAS(sym)   __asm(__XNU_SYM_PREFIX __STRING(sym) __DARWIN_SUF_DARWIN14)
 #else
 #define __DARWIN14_ALIAS(sym)
 #endif
@@ -920,22 +932,22 @@
 /*
  * symbol versioning macros
  */
-#define __DARWIN_ALIAS(sym)             __asm("_" __STRING(sym) __DARWIN_SUF_UNIX03)
-#define __DARWIN_ALIAS_C(sym)           __asm("_" __STRING(sym) __DARWIN_SUF_NON_CANCELABLE __DARWIN_SUF_UNIX03)
-#define __DARWIN_ALIAS_I(sym)           __asm("_" __STRING(sym) __DARWIN_SUF_64_BIT_INO_T __DARWIN_SUF_UNIX03)
-#define __DARWIN_NOCANCEL(sym)          __asm("_" __STRING(sym) __DARWIN_SUF_NON_CANCELABLE)
-#define __DARWIN_INODE64(sym)           __asm("_" __STRING(sym) __DARWIN_SUF_64_BIT_INO_T)
+#define __DARWIN_ALIAS(sym)             __asm(__XNU_SYM_PREFIX __STRING(sym) __DARWIN_SUF_UNIX03)
+#define __DARWIN_ALIAS_C(sym)           __asm(__XNU_SYM_PREFIX __STRING(sym) __DARWIN_SUF_NON_CANCELABLE __DARWIN_SUF_UNIX03)
+#define __DARWIN_ALIAS_I(sym)           __asm(__XNU_SYM_PREFIX __STRING(sym) __DARWIN_SUF_64_BIT_INO_T __DARWIN_SUF_UNIX03)
+#define __DARWIN_NOCANCEL(sym)          __asm(__XNU_SYM_PREFIX __STRING(sym) __DARWIN_SUF_NON_CANCELABLE)
+#define __DARWIN_INODE64(sym)           __asm(__XNU_SYM_PREFIX __STRING(sym) __DARWIN_SUF_64_BIT_INO_T)
 
-#define __DARWIN_1050(sym)              __asm("_" __STRING(sym) __DARWIN_SUF_1050)
-#define __DARWIN_1050ALIAS(sym)         __asm("_" __STRING(sym) __DARWIN_SUF_1050 __DARWIN_SUF_UNIX03)
-#define __DARWIN_1050ALIAS_C(sym)       __asm("_" __STRING(sym) __DARWIN_SUF_1050 __DARWIN_SUF_NON_CANCELABLE __DARWIN_SUF_UNIX03)
-#define __DARWIN_1050ALIAS_I(sym)       __asm("_" __STRING(sym) __DARWIN_SUF_1050 __DARWIN_SUF_64_BIT_INO_T __DARWIN_SUF_UNIX03)
-#define __DARWIN_1050INODE64(sym)       __asm("_" __STRING(sym) __DARWIN_SUF_1050 __DARWIN_SUF_64_BIT_INO_T)
+#define __DARWIN_1050(sym)              __asm(__XNU_SYM_PREFIX __STRING(sym) __DARWIN_SUF_1050)
+#define __DARWIN_1050ALIAS(sym)         __asm(__XNU_SYM_PREFIX __STRING(sym) __DARWIN_SUF_1050 __DARWIN_SUF_UNIX03)
+#define __DARWIN_1050ALIAS_C(sym)       __asm(__XNU_SYM_PREFIX __STRING(sym) __DARWIN_SUF_1050 __DARWIN_SUF_NON_CANCELABLE __DARWIN_SUF_UNIX03)
+#define __DARWIN_1050ALIAS_I(sym)       __asm(__XNU_SYM_PREFIX __STRING(sym) __DARWIN_SUF_1050 __DARWIN_SUF_64_BIT_INO_T __DARWIN_SUF_UNIX03)
+#define __DARWIN_1050INODE64(sym)       __asm(__XNU_SYM_PREFIX __STRING(sym) __DARWIN_SUF_1050 __DARWIN_SUF_64_BIT_INO_T)
 
-#define __DARWIN_EXTSN(sym)             __asm("_" __STRING(sym) __DARWIN_SUF_EXTSN)
-#define __DARWIN_EXTSN_C(sym)           __asm("_" __STRING(sym) __DARWIN_SUF_EXTSN __DARWIN_SUF_NON_CANCELABLE)
+#define __DARWIN_EXTSN(sym)             __asm(__XNU_SYM_PREFIX __STRING(sym) __DARWIN_SUF_EXTSN)
+#define __DARWIN_EXTSN_C(sym)           __asm(__XNU_SYM_PREFIX __STRING(sym) __DARWIN_SUF_EXTSN __DARWIN_SUF_NON_CANCELABLE)
 #if XNU_KERNEL_PRIVATE
-#define __XNU_INTERNAL(sym)             __asm("_" __STRING(sym) "$XNU_INTERNAL") __attribute__((used))
+#define __XNU_INTERNAL(sym)             __asm(__XNU_SYM_PREFIX __STRING(sym) "$XNU_INTERNAL") __attribute__((used))
 #endif
 
 /*
@@ -1227,6 +1239,7 @@
 #elif !defined(__sys_cdefs_arch_unknown__) && defined(__x86_64__)
 #elif !defined(__sys_cdefs_arch_unknown__) && defined(__arm__)
 #elif !defined(__sys_cdefs_arch_unknown__) && defined(__arm64__)
+#elif !defined(__sys_cdefs_arch_unknown__) && defined(__wasm__)
 #else
 #error Unsupported architecture
 #endif

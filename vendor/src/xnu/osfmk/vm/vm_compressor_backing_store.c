@@ -1697,7 +1697,7 @@ vm_swap_create_file()
 	return swap_file_created;
 }
 
-extern void vnode_put(struct vnode* vp);
+extern int vnode_put(struct vnode* vp);
 kern_return_t
 vm_swap_get(c_segment_t c_seg, uint64_t f_offset, uint64_t size)
 {

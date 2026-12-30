@@ -1,321 +1,296 @@
 // SPDX-License-Identifier: APSL-2.0
 // Copyright (C) 2026 xnu-wasm contributors
-//! Browser host for xnu-wasm.wasm (wasm64 / memory64 with JSPI-free
-//! cooperative blocking).
+//! Browser host for xnu.wasm using Machine from host/xnu_core.mjs
+//! (WASI preview 1 + JSPI kernel threads + memory64).
 //!
-//! The guest is a real aarch64 Mach-O zsh built against ncurses. Terminal
-//! I/O is wired to xterm.js (when loaded) or a plain fallback input line.
-//! Guest file accesses are served from the dev server's `/ipsw-file`
-//! endpoint, which resolves local rootfs files or streams them on demand
-//! from the remote IPSW with `ipsw extract --remote --files --ranged`
-//! (HTTP Range requests, never downloading the whole IPSW).
+//! Terminal I/O is wired to xterm.js (when loaded) or a plain fallback
+//! input line. Supports restarting the VM and booting with a user-uploaded
+//! .cpio.zst rootfs archive.
 
-const statusEl = document.getElementById('status');
-const fallbackOut = document.getElementById('out');
-const fallbackInput = document.getElementById('input');
+import { Machine } from "/xnu_core.mjs";
 
-const dec = new TextDecoder();
+const dotEl = document.getElementById("dot");
+const statusEl = document.getElementById("status");
+const rootfsInfoEl = document.getElementById("rootfs-info");
+const termWrapEl = document.getElementById("term-wrap");
+const fallbackOut = document.getElementById("out");
+const fallbackInput = document.getElementById("input");
+const btnRestart = document.getElementById("btn-restart");
+const btnUpload = document.getElementById("btn-upload");
+const btnResetRootfs = document.getElementById("btn-reset-rootfs");
+const rootfsFileInput = document.getElementById("rootfs-file");
+const dropOverlay = document.getElementById("drop-overlay");
+
 const enc = new TextEncoder();
 
-let memory;
-let i64Mode = true;
-function mem() { return new Uint8Array(memory.buffer); }
-// WASM/JS ABI: i32 values are Numbers, i64 values are BigInts; usize/isize
-// follow the module's address width.
-function arg64(v) { return i64Mode ? BigInt(v) : Number(v); }
-function ret64(v) { return BigInt(v); }
-function ret32(v) { return Number(v); }
-function retSize(v) { return i64Mode ? BigInt(v) : Number(v); }
-
-function detectMemory64(bytes) {
-    let i = 8;
-    while (i + 2 <= bytes.length) {
-        const id = bytes[i++];
-        let size = 0, shift = 0;
-        for (;;) {
-            const b = bytes[i++];
-            size |= (b & 0x7f) << shift;
-            if ((b & 0x80) === 0) break;
-            shift += 7;
-        }
-        if (id === 5) {
-            const count = bytes[i];
-            const flags = bytes[i + (count > 0 ? 1 : 0)];
-            return (flags & 0x04) !== 0;
-        }
-        i += size;
-    }
-    return false;
-}
-
-// ---- terminal -------------------------------------------------------------
-// Input bytes are queued by the terminal and consumed by guest reads.
-const inputQueue = [];
-let inputWaiters = [];
-
-function pushInput(text) {
-    const bytes = enc.encode(text);
-    for (const b of bytes) inputQueue.push(b);
-    notifyInput();
-}
-
-function notifyInput() {
-    const w = inputWaiters;
-    inputWaiters = [];
-    for (const fn of w) fn();
-}
-
-function waitForInput() {
-    if (inputQueue.length > 0) return Promise.resolve();
-    return new Promise((resolve) => {
-        let done = false;
-        const finish = () => { if (!done) { done = true; resolve(); } };
-        inputWaiters.push(finish);
-        setTimeout(finish, 50); // also wake on timers so the guest can make progress
-    });
-}
-
 let term = null;
-let termCols = 80;
-let termRows = 24;
+let fitAddon = null;
+let machine = null;
+let kernelMod = null;
+let defaultInitrd = null;
+let activeInitrd = { bytes: null, label: "none", isCustom: false };
+let bootSeq = 0;
+const pendingInput = [];
+
+const params = new URLSearchParams(location.search);
+const memMB = Number(params.get("memMB") || 1024);
+const bootargs = params.get("bootargs") || "";
+
+function formatBytes(n) {
+  if (n < 1024) return `${n} B`;
+  if (n < 1024 * 1024) return `${(n / 1024).toFixed(1)} KiB`;
+  return `${(n / (1024 * 1024)).toFixed(2)} MiB`;
+}
+
+function setStatus(text, state = "ok") {
+  statusEl.textContent = text;
+  statusEl.className = state === "ok" ? "" : state;
+  dotEl.className = state;
+}
+
+function updateRootfsInfo() {
+  if (activeInitrd.bytes) {
+    const size = formatBytes(activeInitrd.bytes.length);
+    const label = `rootfs: ${activeInitrd.label} (${size})`;
+    rootfsInfoEl.textContent = label;
+    rootfsInfoEl.title = label;
+  } else {
+    rootfsInfoEl.textContent = "rootfs: none";
+    rootfsInfoEl.title = "No initrd loaded";
+  }
+  btnResetRootfs.hidden = !activeInitrd.isCustom;
+}
 
 function termWrite(text) {
-    if (term) term.write(text);
-    else if (fallbackOut) fallbackOut.textContent += text;
+  if (term) term.write(text);
+  else if (fallbackOut) {
+    fallbackOut.textContent += text;
+    fallbackOut.scrollTop = fallbackOut.scrollHeight;
+  }
+}
+
+function termReset() {
+  if (term) term.reset();
+  else if (fallbackOut) fallbackOut.textContent = "";
+}
+
+function pushInput(text) {
+  const bytes = enc.encode(text);
+  if (machine && !machine.exited) machine.input(bytes);
+  else pendingInput.push(bytes);
 }
 
 function setupTerminal() {
-    if (typeof window.Terminal === 'function') {
-        term = new window.Terminal({
-            cols: 80,
-            rows: 24,
-            convertEol: false,
-            cursorBlink: true,
-            allowProposedApi: true,
-        });
-        term.open(document.getElementById('terminal'));
-        term.onData((data) => pushInput(data));
-        term.onResize(({ cols, rows }) => { termCols = cols; termRows = rows; });
-        termCols = term.cols;
-        termRows = term.rows;
-        if (typeof window.FitAddon === 'function') {
-            const fit = new window.FitAddon.FitAddon();
-            term.loadAddon(fit);
-            fit.fit();
-            window.addEventListener('resize', () => fit.fit());
-            termCols = term.cols;
-            termRows = term.rows;
-        }
-    } else {
-        if (fallbackInput) {
-            fallbackInput.addEventListener('keydown', (e) => {
-                if (e.key === 'Enter') {
-                    pushInput(fallbackInput.value + '\n');
-                    fallbackInput.value = '';
-                } else if (e.key.length === 1) {
-                    pushInput(e.key);
-                } else if (e.key === 'Backspace') {
-                    pushInput('\x7f');
-                }
-            });
-        }
+  if (typeof window.Terminal === "function") {
+    term = new window.Terminal({
+      scrollback: 5000,
+      cols: 80,
+      rows: 24,
+      convertEol: true,
+      cursorBlink: true,
+      allowProposedApi: true,
+      theme: { background: "#0f1115" },
+    });
+    term.open(document.getElementById("terminal"));
+    term.onData((data) => pushInput(data));
+    if (typeof window.FitAddon === "function") {
+      fitAddon = new window.FitAddon.FitAddon();
+      term.loadAddon(fitAddon);
+      fitAddon.fit();
+      window.addEventListener("resize", () => fitAddon.fit());
     }
-}
-
-// ---- file host -----------------------------------------------------------
-const handles = new Map();
-const pathCache = new Map(); // guest path -> { path, data, loading }
-let nextHandle = 10;
-let stats = { opens: 0, fetches: 0 };
-
-async function fetchGuestFile(guestPath) {
-    const res = await fetch(`/ipsw-file?path=${encodeURIComponent(guestPath)}`);
-    if (!res.ok) return { ok: false, data: null };
-    stats.fetches++;
-    return { ok: true, data: new Uint8Array(await res.arrayBuffer()) };
-}
-
-function getPathEntry(p) {
-    let e = pathCache.get(p);
-    if (!e) {
-        e = { path: p, data: null, loading: true, missing: false };
-        pathCache.set(p, e);
-        fetchGuestFile(p).then((r) => {
-            e.loading = false;
-            if (!r.ok) e.missing = true;
-            e.data = r.data;
-        });
+  } else {
+    termWrapEl.classList.add("fallback-mode");
+    if (fallbackInput) {
+      fallbackInput.addEventListener("keydown", (e) => {
+        if (e.key === "Enter") {
+          pushInput(fallbackInput.value + "\n");
+          fallbackInput.value = "";
+        } else if (e.key.length === 1) {
+          pushInput(e.key);
+        } else if (e.key === "Backspace") {
+          pushInput("\x7f");
+        }
+      });
     }
-    return e;
+  }
 }
 
-function statBuf(size, isDir) {
-    const b = new Uint8Array(76);
-    const dv = new DataView(b.buffer);
-    dv.setBigUint64(0, 0n, true);
-    dv.setBigUint64(8, 1n, true);
-    dv.setUint32(16, isDir ? 0o040755 : 0o100644, true);
-    dv.setUint32(20, 1, true);
-    dv.setUint32(24, 0, true);
-    dv.setUint32(28, 0, true);
-    dv.setBigUint64(64, BigInt(size), true);
-    return b;
+function isZstd(bytes) {
+  return (
+    bytes.length >= 4 &&
+    bytes[0] === 0x28 &&
+    bytes[1] === 0xb5 &&
+    bytes[2] === 0x2f &&
+    bytes[3] === 0xfd
+  );
 }
 
-const imports = {
-    xnu: {
-        write(fd, ptr, len) {
-            const bytes = mem().subarray(Number(ptr), Number(ptr) + Number(len));
-            termWrite(dec.decode(bytes));
-            return retSize(bytes.length);
-        },
-        log(ptr, len) {
-            const bytes = mem().subarray(Number(ptr), Number(ptr) + Number(len));
-            termWrite('\r\n' + dec.decode(bytes));
-        },
-        open(pathPtr, pathLen, _flags, _mode) {
-            stats.opens++;
-            const p = dec.decode(mem().subarray(Number(pathPtr), Number(pathPtr) + Number(pathLen)));
-            const e = getPathEntry(p);
-            if (e.loading) return ret32(-35); // still fetching; kernel blocks & retries
-            if (!e.data) return ret32(-2); // ENOENT
-            const gfd = nextHandle++;
-            handles.set(gfd, { entry: e, pos: 0 });
-            return ret32(gfd);
-        },
-        read(fd, ptr, len) {
-            fd = Number(fd);
-            len = Number(len);
-            if (fd === 0 || fd === 1 || fd === 2) {
-                if (inputQueue.length === 0) return retSize(-35); // EAGAIN: block
-                const n = Math.min(len, inputQueue.length);
-                const out = mem();
-                for (let i = 0; i < n; i++) out[Number(ptr) + i] = inputQueue.shift();
-                return retSize(n);
-            }
-            const h = handles.get(fd);
-            if (!h) return retSize(-9);
-            const data = h.entry.data;
-            if (!data) return retSize(h.entry.loading ? -35 : -2);
-            const n = Math.min(len, data.length - h.pos);
-            if (n <= 0) return retSize(0);
-            mem().set(data.subarray(h.pos, h.pos + n), Number(ptr));
-            h.pos += n;
-            return retSize(n);
-        },
-        lseek(fd, off, whence) {
-            if (Number(fd) <= 2) return ret64(-29); // ESPIPE
-            const h = handles.get(Number(fd));
-            if (!h || !h.entry.data) return ret64(-6);
-            let pos = Number(off);
-            if (Number(whence) === 1) pos += h.pos;
-            else if (Number(whence) === 2) pos += h.entry.data.length;
-            if (pos < 0) return ret64(-22);
-            h.pos = pos;
-            return ret64(pos);
-        },
-        stat(pathPtr, pathLen, outPtr) {
-            const p = dec.decode(mem().subarray(Number(pathPtr), Number(pathPtr) + Number(pathLen)));
-            const e = getPathEntry(p);
-            if (e.loading) return ret32(-35);
-            if (!e.data) return ret32(-2);
-            mem().set(statBuf(e.data.length, false), Number(outPtr));
-            return ret32(0);
-        },
-        fstat(fd, outPtr) {
-            const h = handles.get(Number(fd));
-            const size = h && h.entry.data ? h.entry.data.length : 0;
-            mem().set(statBuf(size, false), Number(outPtr));
-            return ret32(0);
-        },
-        close(fd) {
-            if (Number(fd) > 2) handles.delete(Number(fd));
-            return ret32(0);
-        },
-        poll(fd, _timeout) {
-            const f = Number(fd);
-            if (f === 0 || f === 1 || f === 2) return ret32(inputQueue.length > 0 ? 1 : 0);
-            const h = handles.get(f);
-            if (!h) return ret32(0);
-            return ret32(h.entry.data ? 1 : 0);
-        },
-        termSize() {
-            return ret32((termCols & 0xffff) | ((termRows & 0xffff) << 16));
-        },
-        clock() {
-            return ret64(BigInt(Math.floor(performance.now() * 1000)));
-        },
-        exit(code) {
-            statusEl.textContent = `xnu-wasm exited (${Number(code)}) — opens=${stats.opens} fetches=${stats.fetches}`;
-            if (Number(code) !== 0) statusEl.className = 'err';
-            throw new Error(`xnu exit ${Number(code)}`);
-        },
+async function bootMachine(banner = "") {
+  if (!kernelMod) return;
+  const id = ++bootSeq;
+
+  if (machine) {
+    machine.stop();
+    machine = null;
+  }
+  pendingInput.length = 0;
+  termReset();
+  if (fitAddon) fitAddon.fit();
+  if (banner) termWrite(banner);
+
+  const dec = new TextDecoder();
+  const m = new Machine({
+    kernel: kernelMod,
+    initrd: activeInitrd.bytes,
+    memMB,
+    bootargs,
+    write: (_fd, bytes) => {
+      if (id !== bootSeq) return;
+      termWrite(dec.decode(bytes, { stream: true }));
     },
-};
+    exit: (code) => {
+      if (id !== bootSeq) return;
+      setStatus(`exited (${code})`, code === 0 ? "warn" : "err");
+    },
+    log: (s) => {
+      if (id !== bootSeq) return;
+      termWrite(`\r\n${s}\r\n`);
+    },
+  });
+  machine = m;
+
+  setStatus(
+    activeInitrd.bytes ? `booting (${activeInitrd.label})…` : "booting…",
+    "warn",
+  );
+
+  try {
+    await m.boot();
+    if (id !== bootSeq) {
+      m.stop();
+      return;
+    }
+    for (const bytes of pendingInput.splice(0)) m.input(bytes);
+    if (!m.exited) setStatus("running", "ok");
+    if (term) term.focus();
+  } catch (e) {
+    if (id !== bootSeq) return;
+    setStatus("boot failed", "err");
+    const msg =
+      e && e.stack && !String(e.stack).startsWith(String(e))
+        ? `${e}\n${e.stack}`
+        : (e && e.stack) || e;
+    termWrite(`\r\n${msg}\r\n`);
+  }
+}
+
+async function loadRootfsFile(file) {
+  if (!file) return;
+  if (file.size === 0) {
+    setStatus(`empty file: ${file.name}`, "err");
+    return;
+  }
+  setStatus(`reading ${file.name}…`, "warn");
+  const bytes = new Uint8Array(await file.arrayBuffer());
+  let banner = "";
+  if (!isZstd(bytes)) {
+    banner = `[host] warning: ${file.name} does not start with zstd magic (28 b5 2f fd)\r\n`;
+  }
+  activeInitrd = { bytes, label: file.name, isCustom: true };
+  updateRootfsInfo();
+  if (kernelMod) {
+    await bootMachine(banner);
+  }
+}
+
+function setupControls() {
+  btnRestart.addEventListener("click", () => {
+    bootMachine();
+  });
+
+  btnUpload.addEventListener("click", () => {
+    rootfsFileInput.click();
+  });
+
+  rootfsFileInput.addEventListener("change", () => {
+    const file = rootfsFileInput.files && rootfsFileInput.files[0];
+    rootfsFileInput.value = "";
+    if (file) loadRootfsFile(file);
+  });
+
+  btnResetRootfs.addEventListener("click", () => {
+    activeInitrd = defaultInitrd
+      ? { bytes: defaultInitrd, label: "default", isCustom: false }
+      : { bytes: null, label: "none", isCustom: false };
+    updateRootfsInfo();
+    bootMachine();
+  });
+
+  let dragDepth = 0;
+  window.addEventListener("dragenter", (e) => {
+    if (!e.dataTransfer || !e.dataTransfer.types.includes("Files")) return;
+    e.preventDefault();
+    dragDepth++;
+    dropOverlay.classList.add("active");
+  });
+  window.addEventListener("dragover", (e) => {
+    if (!e.dataTransfer || !e.dataTransfer.types.includes("Files")) return;
+    e.preventDefault();
+    e.dataTransfer.dropEffect = "copy";
+  });
+  window.addEventListener("dragleave", () => {
+    dragDepth = Math.max(0, dragDepth - 1);
+    if (dragDepth === 0) dropOverlay.classList.remove("active");
+  });
+  window.addEventListener("drop", (e) => {
+    e.preventDefault();
+    dragDepth = 0;
+    dropOverlay.classList.remove("active");
+    const file = e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0];
+    if (file) loadRootfsFile(file);
+  });
+}
 
 async function main() {
-    setupTerminal();
-    statusEl.textContent = 'loading xnu-wasm.wasm…';
-    const wasmRes = await fetch('/xnu-wasm.wasm');
-    const wasmBytes = await wasmRes.arrayBuffer();
-    i64Mode = detectMemory64(new Uint8Array(wasmBytes));
+  setupTerminal();
+  setupControls();
+  setStatus("loading xnu.wasm…", "warn");
 
-    let exp, memoryObj;
-    try {
-        const mod = await WebAssembly.compile(wasmBytes);
-        const inst = await WebAssembly.instantiate(mod, imports);
-        exp = inst.exports;
-        memoryObj = exp.memory;
-    } catch (e) {
-        statusEl.textContent = 'failed to instantiate xnu-wasm.wasm';
-        statusEl.className = 'err';
-        termWrite(`\r\n${e && e.stack ? e.stack : e}\r\n`);
-        return;
-    }
-    memory = memoryObj;
-    if (!memory) {
-        statusEl.textContent = 'module did not export memory';
-        statusEl.className = 'err';
-        return;
-    }
-    statusEl.textContent = 'xnu-wasm: kernel module loaded (wasm64)';
-    exp.xnu_init();
-
-    const guestRes = await fetch('/guest.macho');
-    if (!guestRes.ok) {
-        statusEl.textContent = 'guest.macho not found';
-        statusEl.className = 'err';
-        return;
-    }
-    const guest = new Uint8Array(await guestRes.arrayBuffer());
-    const guestAddr = 32 * 1024 * 1024;
-    mem().set(guest, guestAddr);
-    const rc = exp.xnu_load_guest(arg64(guestAddr), arg64(guest.length), arg64(0));
-    if (rc !== 0) {
-        statusEl.textContent = `xnu_load_guest failed (${rc})`;
-        statusEl.className = 'err';
-        return;
+  try {
+    const [wasmRes, initrdRes] = await Promise.all([
+      fetch("/xnu.wasm"),
+      fetch("/initrd"),
+    ]);
+    if (!wasmRes.ok) {
+      setStatus(`failed to load /xnu.wasm (${wasmRes.status})`, "err");
+      return;
     }
 
-    try {
-        const budget = i64Mode ? 20_000_000n : 20_000_000;
-        for (;;) {
-            const ev = exp.xnu_run(budget);
-            if (ev !== 1n && ev !== 1) break;
-            const blocked = exp.xnu_is_blocked ? exp.xnu_is_blocked() : 0;
-            if (blocked) {
-                // Waiting on terminal input or an asynchronous file fetch.
-                await waitForInput();
-            } else {
-                // Let the event loop breathe periodically.
-                await new Promise((r) => setTimeout(r, 0));
-            }
-        }
-        statusEl.textContent = `xnu-wasm: guest finished — opens=${stats.opens} fetches=${stats.fetches}`;
-    } catch (e) {
-        if (e && e.message && e.message.startsWith('xnu exit')) return;
-        termWrite(`\r\n${e && e.stack ? e.stack : e}\r\n`);
+    const [wasmBytes, initrdBuf] = await Promise.all([
+      wasmRes.arrayBuffer(),
+      initrdRes.ok ? initrdRes.arrayBuffer() : Promise.resolve(null),
+    ]);
+
+    setStatus("compiling xnu.wasm…", "warn");
+    kernelMod = await WebAssembly.compile(wasmBytes);
+
+    if (initrdBuf) {
+      defaultInitrd = new Uint8Array(initrdBuf);
     }
+    if (!activeInitrd.isCustom) {
+      activeInitrd = defaultInitrd
+        ? { bytes: defaultInitrd, label: "default", isCustom: false }
+        : { bytes: null, label: "none", isCustom: false };
+    }
+    updateRootfsInfo();
+    btnRestart.disabled = false;
+
+    await bootMachine();
+  } catch (e) {
+    setStatus("failed to load xnu.wasm", "err");
+    termWrite(`\r\n${e && e.stack ? e.stack : e}\r\n`);
+  }
 }
 
 main();

@@ -23,7 +23,8 @@ void *memcpy(void *, const void *, size_t);
 extern int errno;
 static inline long xnu_svc(long n, long a0, long a1, long a2,
                            long a3, long a4, long a5) {
-    register long x8 __asm__("x8") = n;
+    // Darwin/arm64 passes the syscall number in x16.
+    register long x16 __asm__("x16") = n;
     register long x0 __asm__("x0") = a0;
     register long x1 __asm__("x1") = a1;
     register long x2 __asm__("x2") = a2;
@@ -31,9 +32,12 @@ static inline long xnu_svc(long n, long a0, long a1, long a2,
     register long x4 __asm__("x4") = a4;
     register long x5 __asm__("x5") = a5;
     unsigned long nzcv;
+    // The kernel writes x0 (result) and x1 (second result / 0) on return, and
+    // may clobber the other argument registers; tell the compiler so it does
+    // not keep live values in x1..x5 across the svc.
     __asm__ volatile("svc #0x80\n\tmrs %1, nzcv"
-                     : "+r"(x0), "=r"(nzcv), "+r"(x8)
-                     : "r"(x1), "r"(x2), "r"(x3), "r"(x4), "r"(x5)
+                     : "+r"(x0), "=r"(nzcv), "+r"(x16), "+r"(x1), "+r"(x2), "+r"(x3), "+r"(x4), "+r"(x5)
+                     :
                      : "memory", "cc");
     // Darwin syscall convention: C flag (bit 29 of NZCV) set means x0 holds errno.
     if ((nzcv & (1UL << 29)) != 0) {
@@ -60,6 +64,7 @@ static inline long xnu_svc(long n, long a0, long a1, long a2,
 #define SYS_open           5
 #define SYS_close          6
 #define SYS_wait4          7
+#define SYS_setsid       147
 #define SYS_link           9
 #define SYS_unlink        10
 #define SYS_chdir         12

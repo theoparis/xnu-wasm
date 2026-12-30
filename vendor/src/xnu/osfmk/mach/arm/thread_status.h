@@ -33,7 +33,7 @@
 #ifndef _ARM_THREAD_STATUS_H_
 #define _ARM_THREAD_STATUS_H_
 
-#if defined (__arm__) || defined (__arm64__)
+#if defined (__arm__) || (defined(__arm64__) || defined(__wasm__))
 
 #include <mach/machine/_structs.h>
 #include <mach/machine/thread_state.h>
@@ -157,7 +157,7 @@ typedef _STRUCT_ARM_THREAD_STATE   arm_thread_state32_t;
 typedef _STRUCT_ARM_THREAD_STATE64 arm_thread_state64_t;
 
 #if !defined(KERNEL)
-#if __DARWIN_C_LEVEL >= __DARWIN_C_FULL && defined(__arm64__)
+#if __DARWIN_C_LEVEL >= __DARWIN_C_FULL && (defined(__arm64__) || defined(__wasm__))
 
 /* Accessor macros for arm_thread_state64_t pointer fields */
 
@@ -251,7 +251,7 @@ typedef _STRUCT_ARM_SVE_P_STATE       arm_sve_p_state_t;
 typedef _STRUCT_ARM_SME_ZA_STATE      arm_sme_za_state_t;
 typedef _STRUCT_ARM_SME2_STATE        arm_sme2_state_t;
 
-#if defined(XNU_KERNEL_PRIVATE) && defined(__arm64__)
+#if defined(XNU_KERNEL_PRIVATE) && (defined(__arm64__) || defined(__wasm__))
 /* See below for ARM64 kernel structure definition for arm_debug_state. */
 #else /* defined(XNU_KERNEL_PRIVATE) && defined(__arm64__) */
 /*
@@ -260,7 +260,7 @@ typedef _STRUCT_ARM_SME2_STATE        arm_sme2_state_t;
  */
 #if defined(__arm__)
 typedef _STRUCT_ARM_DEBUG_STATE        arm_debug_state_t;
-#elif defined(__arm64__)
+#elif (defined(__arm64__) || defined(__wasm__))
 typedef _STRUCT_ARM_LEGACY_DEBUG_STATE arm_debug_state_t;
 #else /* defined(__arm__) */
 #error Undefined architecture
@@ -321,7 +321,7 @@ typedef _STRUCT_ARM_LEGACY_DEBUG_STATE arm_debug_state_t;
  */
 #define THREAD_MACHINE_STATE_MAX THREAD_STATE_MAX
 
-#ifdef XNU_KERNEL_PRIVATE
+#if defined(XNU_KERNEL_PRIVATE)
 
 #if CONFIG_DTRACE
 #define HAS_ADD_SAVED_STATE_PC          1
@@ -382,7 +382,7 @@ const_thread_state64(const arm_unified_thread_state_t *its)
 	return &its->ts_64;
 }
 
-#if defined(__arm64__)
+#if (defined(__arm64__) || defined(__wasm__))
 
 #include <kern/assert.h>
 #include <arm64/proc_reg.h>

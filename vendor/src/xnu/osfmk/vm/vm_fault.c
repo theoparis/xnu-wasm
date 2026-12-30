@@ -175,7 +175,7 @@ SCALABLE_COUNTER_DEFINE(vm_fault_copy_busy_retry_count);
  * delay of HARD_THROTTLE_DELAY microseconds before being allowed to try the page fault again.
  */
 
-extern void throttle_lowpri_io(int);
+extern uint32_t throttle_lowpri_io(int);
 
 extern struct vnode *vnode_pager_lookup_vnode(memory_object_t);
 

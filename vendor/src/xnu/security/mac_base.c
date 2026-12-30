@@ -1581,6 +1581,14 @@ __mac_syscall(proc_t p, struct __mac_syscall_args *uap, int *retv __unused)
 		return error;
 	}
 
+#ifdef __wasm__
+	/* No Sandbox MAC policy is loaded on wasm; report unsandboxed / no container. */
+	if (strcmp(target, "Sandbox") == 0) {
+		error = 0;
+		goto done;
+	}
+#endif
+
 	error = ENOPOLICY;
 
 	for (i = 0; i < mac_policy_list.staticmax; i++) {

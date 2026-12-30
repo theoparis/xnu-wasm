@@ -190,8 +190,8 @@ IOReporter::init(IOService *reportingService,
 	if (unit == kIOReportUnitHWTicks) {
 #if defined(__arm64__)
 		unit = kIOReportUnit24MHzTicks;
-#elif defined(__i386__) || defined(__x86_64__)
-		// Most, but not all Macs use 1GHz
+#elif defined(__i386__) || defined(__x86_64__) || defined(__wasm__)
+		// Most, but not all Macs use 1GHz (wasm: the timebase is nanoseconds)
 		unit = kIOReportUnit1GHzTicks;
 #else
 #error kIOReportUnitHWTicks not defined

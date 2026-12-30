@@ -392,7 +392,7 @@ struct coalition_ledger_indices {
 };
 
 static void coalition_io_rate_exceeded(ledger_warning_t warning, const void *param0)
-asm("_SENDING_NOTIFICATION__THIS_COALITION_IS_CAUSING_TOO_MUCH_IO");
+asm(__XNU_SYM_PREFIX "SENDING_NOTIFICATION__THIS_COALITION_IS_CAUSING_TOO_MUCH_IO");
 
 static SECURITY_READ_ONLY_LATE(struct coalition_ledger_indices) coalition_ledgers;
 

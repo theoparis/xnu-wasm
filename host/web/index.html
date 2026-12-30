@@ -1,33 +1,218 @@
 <!doctype html>
 <!-- SPDX-License-Identifier: APSL-2.0 -->
 <html lang="en">
-<head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>xnu-wasm — zsh on XNU/iOS</title>
-  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@xterm/xterm@5.5.0/css/xterm.css">
-  <style>
-    html, body { margin: 0; padding: 0; height: 100%; background: #111; color: #ddd;
-      font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
-    #wrap { display: flex; flex-direction: column; height: 100vh; box-sizing: border-box; padding: 8px; gap: 6px; }
-    #status { color: #8f8; font-size: 12px; }
-    .err { color: #f88; }
-    #terminal { flex: 1 1 auto; min-height: 0; }
-    #out { white-space: pre-wrap; word-break: break-word; flex: 1 1 auto; overflow: auto;
-      font-size: 14px; line-height: 1.35; }
-    #input { width: 100%; box-sizing: border-box; background: #000; color: #ddd;
-      border: 1px solid #444; padding: 6px; font-family: inherit; }
-  </style>
-</head>
-<body>
-  <div id="wrap">
-    <div id="status">booting xnu-wasm…</div>
-    <div id="terminal"></div>
-    <div id="out"></div>
-    <input id="input" type="text" placeholder="terminal input (fallback when xterm.js is unavailable)" autocomplete="off">
-  </div>
-  <script src="https://cdn.jsdelivr.net/npm/@xterm/xterm@5.5.0/lib/xterm.min.js"></script>
-  <script src="https://cdn.jsdelivr.net/npm/@xterm/addon-fit@0.10.0/lib/addon-fit.min.js"></script>
-  <script type="module" src="./host.js"></script>
-</body>
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>xnu-wasm — XNU/iOS in WebAssembly</title>
+    <link
+      rel="stylesheet"
+      href="https://cdn.jsdelivr.net/npm/@xterm/xterm@5.5.0/css/xterm.css"
+    />
+    <style>
+      :root {
+        --bg: #0f1115;
+        --bar-bg: #171a21;
+        --border: #2a2f3a;
+        --text: #dce1ea;
+        --muted: #8b94a6;
+        --ok: #6ee79c;
+        --warn: #f6c177;
+        --err: #f87171;
+        --btn-bg: #222733;
+        --btn-hover: #2d3444;
+        --accent: #60a5fa;
+      }
+      html,
+      body {
+        margin: 0;
+        padding: 0;
+        height: 100%;
+        background: var(--bg);
+        color: var(--text);
+        font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      }
+      #wrap {
+        display: flex;
+        flex-direction: column;
+        height: 100vh;
+        box-sizing: border-box;
+      }
+      #toolbar {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        flex-wrap: wrap;
+        gap: 8px;
+        padding: 8px 12px;
+        background: var(--bar-bg);
+        border-bottom: 1px solid var(--border);
+        font-size: 12px;
+      }
+      .bar-group {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        min-width: 0;
+      }
+      #dot {
+        width: 8px;
+        height: 8px;
+        border-radius: 50%;
+        background: var(--warn);
+        flex: 0 0 auto;
+      }
+      #dot.ok {
+        background: var(--ok);
+      }
+      #dot.err {
+        background: var(--err);
+      }
+      #status {
+        color: var(--ok);
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+      #status.warn {
+        color: var(--warn);
+      }
+      #status.err {
+        color: var(--err);
+      }
+      #rootfs-info {
+        color: var(--muted);
+        background: var(--bg);
+        border: 1px solid var(--border);
+        border-radius: 4px;
+        padding: 2px 7px;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        max-width: 280px;
+      }
+      button {
+        font-family: inherit;
+        font-size: 12px;
+        color: var(--text);
+        background: var(--btn-bg);
+        border: 1px solid var(--border);
+        border-radius: 4px;
+        padding: 4px 10px;
+        cursor: pointer;
+        transition: background 0.12s ease, border-color 0.12s ease;
+      }
+      button:hover:not(:disabled) {
+        background: var(--btn-hover);
+        border-color: #3d4659;
+      }
+      button:active:not(:disabled) {
+        transform: translateY(0.5px);
+      }
+      button:disabled {
+        opacity: 0.45;
+        cursor: default;
+      }
+      button[hidden] {
+        display: none;
+      }
+      #term-wrap {
+        position: relative;
+        flex: 1 1 auto;
+        min-height: 0;
+        padding: 8px;
+        display: flex;
+        flex-direction: column;
+        gap: 6px;
+      }
+      #terminal {
+        flex: 1 1 auto;
+        min-height: 0;
+      }
+      #out,
+      #input {
+        display: none;
+      }
+      .fallback-mode #terminal {
+        display: none;
+      }
+      .fallback-mode #out {
+        display: block;
+        white-space: pre-wrap;
+        word-break: break-word;
+        flex: 1 1 auto;
+        overflow: auto;
+        font-size: 14px;
+        line-height: 1.35;
+      }
+      .fallback-mode #input {
+        display: block;
+        width: 100%;
+        box-sizing: border-box;
+        background: #000;
+        color: var(--text);
+        border: 1px solid var(--border);
+        padding: 6px;
+        font-family: inherit;
+      }
+      #drop-overlay {
+        position: fixed;
+        inset: 0;
+        display: none;
+        align-items: center;
+        justify-content: center;
+        background: rgba(15, 17, 21, 0.85);
+        border: 2px dashed var(--accent);
+        color: var(--text);
+        font-size: 16px;
+        z-index: 100;
+        pointer-events: none;
+      }
+      #drop-overlay.active {
+        display: flex;
+      }
+    </style>
+  </head>
+  <body>
+    <div id="wrap">
+      <header id="toolbar">
+        <div class="bar-group">
+          <span id="dot"></span>
+          <span id="status">loading xnu.wasm…</span>
+          <span id="rootfs-info" title="Active initrd rootfs">rootfs: loading…</span>
+        </div>
+        <div class="bar-group">
+          <input
+            id="rootfs-file"
+            type="file"
+            accept=".zst,.cpio.zst,application/zstd"
+            hidden
+          />
+          <button id="btn-upload" type="button" title="Upload a .cpio.zst rootfs archive and reboot">
+            Upload rootfs (.zst)
+          </button>
+          <button id="btn-reset-rootfs" type="button" hidden title="Switch back to the server's default initrd and reboot">
+            Default rootfs
+          </button>
+          <button id="btn-restart" type="button" disabled title="Restart XNU">
+            Restart
+          </button>
+        </div>
+      </header>
+      <main id="term-wrap">
+        <div id="terminal"></div>
+        <div id="out"></div>
+        <input
+          id="input"
+          type="text"
+          placeholder="terminal input (fallback when xterm.js is unavailable)"
+          autocomplete="off"
+        />
+      </main>
+    </div>
+    <div id="drop-overlay">Drop rootfs (.cpio.zst) to boot</div>
+    <script src="https://cdn.jsdelivr.net/npm/@xterm/xterm@5.5.0/lib/xterm.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@xterm/addon-fit@0.10.0/lib/addon-fit.min.js"></script>
+    <script type="module" src="./host.js"></script>
+  </body>
 </html>

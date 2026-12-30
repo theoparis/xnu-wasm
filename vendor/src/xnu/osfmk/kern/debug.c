@@ -179,6 +179,8 @@ struct additional_panic_data_buffer *panic_data_buffers = NULL;
 #define TRAP_DEBUGGER __asm__ volatile(".long 0xe7ffdeff")
 #elif defined (__x86_64__)
 #define TRAP_DEBUGGER __asm__("int3")
+#elif defined (__wasm__)
+#define TRAP_DEBUGGER __builtin_trap()
 #else
 #error No TRAP_DEBUGGER for this architecture
 #endif
@@ -1259,6 +1261,10 @@ panic_trap_to_debugger(const char *panic_format_str, va_list *panic_args, unsign
 
 	/* For very early panics before XNU serial initialization. */
 	if (PE_kputc == NULL) {
+#if defined(__wasm__)
+		/* the host's stderr works from the first instruction */
+		ml_panic_trap_to_debugger(panic_format_str, panic_args, reason, ctx, panic_options_mask, panic_caller, panic_initiator);
+#endif
 		char buf[EARLY_PANIC_BUFLEN];
 		vsnprintf(buf, EARLY_PANIC_BUFLEN, panic_format_str, *panic_args);
 		paniclog_append_noflush("panic: %s\n", buf);
@@ -1370,6 +1376,11 @@ panic_trap_to_debugger(const char *panic_format_str, va_list *panic_args, unsign
 void __attribute__((noinline, optnone))
 panic_spin_forever(void)
 {
+#if defined(__wasm__)
+	/* spinning would hold the host's thread forever: stop the machine */
+	extern void wasm_panic_exit(const char *msg) __attribute__((noreturn));
+	wasm_panic_exit("panic: spinning forever");
+#endif
 	for (;;) {
 #if defined(__arm__) || defined(__arm64__)
 		/* On arm32, which doesn't have a WFE timeout, this may not return.  But that should be OK on this path. */

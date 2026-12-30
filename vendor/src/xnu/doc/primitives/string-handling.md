@@ -10,12 +10,12 @@ intersection with the -fbounds-safety C extension.
 
 ## The short-form guidance
 
-* Use `strbuf*` when you have the length for all the strings;
-* use `strl*` when you have the length of _one_ string, and the other is
+- Use `strbuf*` when you have the length for all the strings;
+- use `strl*` when you have the length of _one_ string, and the other is
   guaranteed to be NUL-terminated;
-* use `str*` when you don't have the length for any of the strings, and they
+- use `str*` when you don't have the length for any of the strings, and they
   are all guaranteed to be NUL-terminated;
-* stop using `strn*` functions.
+- stop using `strn*` functions.
 
 ## Replacing `strncmp`
 
@@ -44,9 +44,9 @@ the argument order: just like for `strlcpy`, the indexable string goes first.
 
 POSIX/BSD string handling functions come in many variants:
 
-* `str` functions (strlen, strcat, etc), unsafe for writing;
-* `strn` functions (strnlen, strncat, etc), unsafe for writing;
-* `strl` functions (strlcpy, strlcat, etc), safe but easily misunderstood.
+- `str` functions (strlen, strcat, etc), unsafe for writing;
+- `strn` functions (strnlen, strncat, etc), unsafe for writing;
+- `strl` functions (strlcpy, strlcat, etc), safe but easily misunderstood.
 
 `str` functions for writing (`strcpy`, `strcat`, etc) are **all** unsafe
 because they don't care about the bounds of the output buffer. Most or all of
@@ -96,31 +96,31 @@ two distinct types, and they do not implicitly convert to each other. This
 prevents confusing the two in the way that is problematic with `strlcpy`/`strlcpy_ret`,
 for instance. However, it creates new problems:
 
-* What is the correct way to transform a character buffer into a NUL-terminated
+- What is the correct way to transform a character buffer into a NUL-terminated
   string?
-* When -fbounds-safety flags that the use of a string function was improper,
+- When -fbounds-safety flags that the use of a string function was improper,
   what is the solution?
 
 The most common use of character buffers is to build a string, and then this
 string is passed without bounds as a NUL-terminated string to downstream users.
 -fbounds-safety and XNU enshrine this practice with the following additions:
 
-* `tsnprintf`: like `snprintf`, but it returns a NUL-terminated string;
-* `strbuf` functions, explicitly accepting character buffers and a distinct
+- `tsnprintf`: like `snprintf`, but it returns a NUL-terminated string;
+- `strbuf` functions, explicitly accepting character buffers and a distinct
   count for each:
-  * `strbuflen(buffer, length)`: like `strnlen`;
-  * `strbufcmp(a, alen, b, len)`: like `strcmp`;
-  * `strbufcasecmp(a, alen, b, blen)`: like `strcasecmp`;
-  * `strbufcpy(a, alen, b, blen)`: like `strlcpy` but returns `a` as a NUL-
+  - `strbuflen(buffer, length)`: like `strnlen`;
+  - `strbufcmp(a, alen, b, len)`: like `strcmp`;
+  - `strbufcasecmp(a, alen, b, blen)`: like `strcasecmp`;
+  - `strbufcpy(a, alen, b, blen)`: like `strlcpy` but returns `a` as a NUL-
     terminated string;
-  * `strlcpy_ret(dst, src, n)`: like `strlcpy`, but returns `dst` as a NUL-
+  - `strlcpy_ret(dst, src, n)`: like `strlcpy`, but returns `dst` as a NUL-
     terminated string;
-  * `strbufcat(a, alen, b, blen)`: like `strlcat` but returns `a` as a NUL-
+  - `strbufcat(a, alen, b, blen)`: like `strlcat` but returns `a` as a NUL-
     terminated string;
-* `strl` (new) functions, accepting _one_ character buffer of a known size and
+- `strl` (new) functions, accepting _one_ character buffer of a known size and
   _one_ NUL-terminated string:
-  * `strlcmp(a, b, alen)`: like `strcmp`;
-  * `strlcasecmp(a, b, alen)`: like `strcasecmp`.
+  - `strlcmp(a, b, alen)`: like `strcmp`;
+  - `strlcasecmp(a, b, alen)`: like `strcasecmp`.
 
 `strbuf` functions additionally all have overloads accepting character arrays
 in lieu of a pointer+length pair: `strbuflen(array)`, `strbufcmp(a, b)`,

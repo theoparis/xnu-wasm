@@ -90,7 +90,7 @@ do { \
 #define SOCD_PACK_LSB(h, lsb) ((((uint64_t)(SOCD_##h)) & 0xfffffffffffffffe) | ((uint64_t)(SOCD_##lsb) & 0x1))
 
 /* Test macros for proper functionality locally before nominating. */
-#if !defined(__arm64__)
+#if !defined(__arm64__) && !defined(__wasm__)
 static_assert(SOCD_PACK_2X32(VALUE(0xffff1000), VALUE(0xffff1200)) == 0xffff1000ffff1200, "PACK_2X32 failed to return expected output.");
 static_assert(SOCD_PACK_LSB(VALUE(0xffff), VALUE(0x0)) == 0xfffe, "PACK_LSB failed to return expected output.");
 #endif // !defined(__arm64__)

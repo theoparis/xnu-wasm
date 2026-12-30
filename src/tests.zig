@@ -38,7 +38,6 @@ test "read-only exec page translation" {
     try std.testing.expectError(error.Fault, m.translate(0x1000045c4, .write));
 }
 
-
 const TestCpu = struct {
     var backing: [0x100000]u8 align(4096) = undefined;
     var alloc: mmu.Allocator = undefined;
@@ -150,4 +149,18 @@ test "AdvSIMD LDP/STP Q registers copies 16 bytes each" {
     try std.testing.expectEqual(@as(u64, 0x99aa_bbcc_ddee_ff00), try TestCpu.c.readMem(0x2000108, 8, false));
     try std.testing.expectEqual(@as(u64, 0x0123_4567_89ab_cdef), try TestCpu.c.readMem(0x2000110, 8, false));
     try std.testing.expectEqual(@as(u64, 0xfedc_ba98_7654_3210), try TestCpu.c.readMem(0x2000118, 8, false));
+}
+
+test "AdvSIMD UMINV and strlen probe" {
+    try TestCpu.reset();
+    // v0 = "abcdefghijklmnop" (no zero); v1 = "abcdefghijklmno\0"
+    TestCpu.c.v[0] = .{ 0x6463626166656468, 0x716f6e6d6c6b6a69 };
+    TestCpu.c.v[1] = .{ 0x6463626166656468, 0x006f6e6d6c6b6a69 };
+    // uminv b2, v0.16b  (0x6e31a802) ; uminv b3, v1.16b (0x6e31a803)
+    try TestCpu.run(&.{ 0x6e31a802, 0x6e31a803 });
+    try std.testing.expectEqual(@as(u64, 0x68), TestCpu.c.v[2][0] & 0xff);
+    try std.testing.expectEqual(@as(u64, 0x00), TestCpu.c.v[3][0] & 0xff);
+    // fmov w4, s3
+    try TestCpu.run(&.{0x1e260064});
+    try std.testing.expectEqual(@as(u64, 0), TestCpu.c.x[4] & 0xffffffff);
 }

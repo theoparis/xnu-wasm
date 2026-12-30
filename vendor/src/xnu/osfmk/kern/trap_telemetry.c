@@ -1101,6 +1101,11 @@ trap_telemetry_report_exception(
 
 	uintptr_t faulting_address = get_saved_state_pc(state);
 	uintptr_t saved_fp = get_saved_state_fp(state);
+#elif __wasm__
+	/* wasm kernel traps carry no register state */
+	(void)saved_state;
+	uintptr_t faulting_address = 0;
+	uintptr_t saved_fp = 0;
 #else
 	x86_saved_state64_t *state = (x86_saved_state64_t *)saved_state;
 

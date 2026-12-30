@@ -888,6 +888,13 @@ vm_compressor_set_size(void)
 	if (compressor_pool_size > compressor_pool_max_size) {
 		compressor_pool_size = compressor_pool_max_size;
 	}
+#if defined(__wasm__)
+	/*
+	 * Kernel VA is physical memory: the pool's address range comes out of
+	 * it (vm_kern.c's wasm_kmem_claim_size() gives "compressor" a quarter).
+	 */
+	compressor_pool_size = MIN(compressor_pool_size, (max_mem / 8) & ~((uint64_t)(1 << 20) - 1));
+#endif
 
 	c_seg_max_pages = (c_seg_bufsize / PAGE_SIZE);
 	c_seg_slot_var_array_min_len = c_seg_max_pages;

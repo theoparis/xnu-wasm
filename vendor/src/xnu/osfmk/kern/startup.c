@@ -477,6 +477,11 @@ kernel_startup_initialize_upto(startup_subsystem_id_t upto)
 #endif /* __BUILDING_XNU_LIB_UNITTEST__ */
 		startup_phase = cur->subsystem - 1;
 		kernel_startup_log(cur->subsystem);
+#if defined(__wasm__)
+		if (cur->noarg) {
+			((void (*)(void))cur->func)();
+		} else
+#endif
 		cur->func(cur->arg);
 		startup_entry_cur = ++cur;
 	}
@@ -511,6 +516,11 @@ kernel_startup_initialize_only(startup_subsystem_id_t sysid)
 		}
 		startup_phase = cur->subsystem - 1;
 		kernel_startup_log(cur->subsystem);
+#if defined(__wasm__)
+		if (cur->noarg) {
+			((void (*)(void))cur->func)();
+		} else
+#endif
 		cur->func(cur->arg);
 	}
 	startup_phase = sysid;

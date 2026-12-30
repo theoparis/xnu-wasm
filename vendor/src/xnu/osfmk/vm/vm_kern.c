@@ -1202,6 +1202,10 @@ kmem_alloc_contig_guard(
 	return kmem_alloc_guard_internal(map, size, mask, flags, guard, alloc_pages);
 }
 
+#if defined(__wasm__)
+static vm_size_t wasm_kmem_claimed_size(vm_map_offset_t addr, vm_size_t size);
+#endif
+
 kmem_return_t
 kmem_suballoc(
 	vm_map_t                parent,
@@ -1229,6 +1233,13 @@ kmem_suballoc(
 	if (vmk_flags.vmf_fixed) {
 		map_addr = trunc_page(*addr);
 	}
+
+#if defined(__wasm__)
+	/* a submap in a claimed range: as large as the (shrunk) claim */
+	if (parent == kernel_map && vmk_flags.vmf_fixed) {
+		size = wasm_kmem_claimed_size(map_addr, size);
+	}
+#endif
 
 	pmap_reference(vm_map_pmap(parent));
 	map = vm_map_create_options(vm_map_pmap(parent), 0, size, vmc_options);
@@ -1639,6 +1650,29 @@ kernel_memory_populate_object_and_unlock(
 		mem = page_list;
 		page_list = mem->vmp_snext;
 		mem->vmp_snext = NULL;
+#if __wasm__
+		/* A page already reserved in this batch cannot be reclaimed. */
+		ppnum_t target = (ppnum_t)atop(addr + pg_offset);
+		if (VM_PAGE_GET_PHYS_PAGE(mem) != target) {
+			vm_page_t *next = &page_list;
+			while (*next && VM_PAGE_GET_PHYS_PAGE(*next) != target) {
+				next = &(*next)->vmp_snext;
+			}
+			if (*next) {
+				vm_page_t reserved = *next;
+				mem->vmp_snext = reserved->vmp_snext;
+				*next = mem;
+				mem = reserved;
+			} else {
+				mem = vm_page_claim_identity(target, mem);
+				/* vm_page_alloc_list() zeroed the page we just replaced. */
+				if (flags & (KMA_ZERO | KMA_NOENCRYPT)) {
+					pmap_zero_page(target);
+				}
+			}
+		}
+		mem->vmp_snext = NULL;
+#endif
 
 		assert(mem->vmp_wire_count == 0);
 		assert(mem->vmp_q_state == VM_PAGE_NOT_ON_Q);
@@ -2256,11 +2290,38 @@ kmem_realloc_guard(
 
 			pmap_disconnect(VM_PAGE_GET_PHYS_PAGE(mem));
 
+#if __wasm__
+			/*
+			 * kernel VA == PA: a page cannot move to another
+			 * address, its contents can.
+			 */
+			{
+				vm_page_t nmem = vm_page_claim_identity(
+					(ppnum_t)atop(newaddr + offset), VM_PAGE_NULL);
+
+				memcpy((void *)(newaddr + offset),
+				    (const void *)(oldaddr + offset), PAGE_SIZE);
+				vm_page_lock_queues();
+				vm_page_free(mem);
+				vm_page_wire_count++;
+				vm_page_unlock_queues();
+				mem = nmem;
+				mem->vmp_snext = NULL;
+				mem->vmp_q_state = VM_PAGE_IS_WIRED;
+				mem->vmp_wire_count = 1;
+				mem->vmp_pmapped = true;
+				mem->vmp_wpmapped = true;
+				vm_page_insert_wired(mem, object, newaddr + offset,
+				    guard.kmg_tag);
+				mem->vmp_busy = false;
+			}
+#else
 			mem->vmp_busy = true;
 			vm_page_remove(mem);
 			vm_page_insert_wired(mem, object, newaddr + offset,
 			    guard.kmg_tag);
 			mem->vmp_busy = false;
+#endif
 
 			kernel_memory_populate_pmap_enter(object, newaddr,
 			    offset, mem, VM_PROT_DEFAULT, 0, mapping_type);
@@ -2781,10 +2842,26 @@ kmem_set_user_wire_limits(void)
 __startup_data
 struct kmem_range_startup_spec kmem_claims[KMEM_MAX_CLAIMS] = {};
 
+
 #if !MACH_ASSERT
 __startup_data
 #endif /* !MACH_ASSERT */
 uint32_t kmem_claim_count = 0;
+
+#if defined(__wasm__)
+static vm_size_t
+wasm_kmem_claimed_size(vm_map_offset_t addr, vm_size_t size)
+{
+	for (uint32_t i = 0; i < kmem_claim_count; i++) {
+		struct mach_vm_range *r = kmem_claims[i].kc_range;
+
+		if (r && r->min_address == addr && r->max_address > addr) {
+			return MIN(size, (vm_size_t)(r->max_address - r->min_address));
+		}
+	}
+	return size;
+}
+#endif
 
 #if MACH_ASSERT
 /**
@@ -2830,6 +2907,27 @@ kmem_allocation_to_claim_size(vm_map_size_t allocation_size)
 	return allocation_size;
 }
 
+#if defined(__wasm__)
+/*
+ * wasm: kernel virtual addresses are physical addresses, so the kernel
+ * map is only as large as memory, and the claims sized for a 64-bit
+ * address space must shrink with it: a quarter of memory for the zone
+ * map, a thirty-second for every other range (they fill on use).
+ */
+extern uint64_t sane_size;
+
+static vm_map_size_t
+wasm_kmem_claim_size(const char *name, vm_map_size_t size)
+{
+	vm_map_size_t cap;
+
+	cap = (strcmp(name, "zones") == 0 || strcmp(name, "compressor") == 0) ?
+	    sane_size / 4 : sane_size / 32;
+	cap &= ~((vm_map_size_t)(1 << 20) - 1);
+	return MIN(size, cap);
+}
+#endif /* __wasm__ */
+
 __startup_func
 void
 kmem_range_startup_init(
@@ -2839,6 +2937,9 @@ kmem_range_startup_init(
 	if (sp->kc_calculate_sz) {
 		sp->kc_size = (sp->kc_calculate_sz)();
 	}
+#if defined(__wasm__)
+	sp->kc_size = wasm_kmem_claim_size(sp->kc_name, sp->kc_size);
+#endif
 	if (sp->kc_size) {
 		kmem_claims[kmem_claim_count] = *sp;
 		kmem_claim_count++;
@@ -3029,7 +3130,11 @@ kmem_add_extra_claims(struct mach_vm_range km_range)
 	kmem_claims[kmem_claim_count++] = (struct kmem_range_startup_spec){
 		.kc_name  = "kmem_io",
 		.kc_range = kmem_range(KMEM_RANGE_ID_IO),
+#if defined(__wasm__)
+		.kc_size  = wasm_kmem_claim_size("kmem_io", 1u << 30),
+#else
 		.kc_size  = (1u << 30),
+#endif
 		.kc_flags = KC_NO_ENTRY,
 	};
 

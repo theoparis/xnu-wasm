@@ -34,6 +34,8 @@
 #include "arm/lowglobals.h"
 #elif defined (__arm64__)
 #include "arm64/lowglobals.h"
+#elif defined (__wasm__)
+#include "wasm/lowglobals.h"
 #else
 #error architecture not supported
 #endif

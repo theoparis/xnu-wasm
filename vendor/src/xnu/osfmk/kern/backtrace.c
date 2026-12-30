@@ -247,6 +247,11 @@ interrupted_kernel_pc_fp(uintptr_t *pc, uintptr_t *fp)
 	*pc = ml_get_backtrace_pc(state);
 	*fp = get_saved_state_fp(state);
 
+#elif defined(__wasm__)
+	// Kernel code is wasm: an interrupt never has a kernel PC to report.
+	(void)pc;
+	(void)fp;
+	return KERN_FAILURE;
 #else // !defined(__arm64__) && !defined(__x86_64__)
 #error "unsupported architecture"
 #endif // !defined(__arm64__) && !defined(__x86_64__)
@@ -491,6 +496,20 @@ backtrace_user(uintptr_t *bt, unsigned int max_frames,
 	fp = fp != 0 ? fp : get_saved_state_fp(state);
 
 	// ARM expects stack frames to be aligned to 16 bytes.
+#define INVALID_USER_FP(FP) (((FP) & 0x3UL) != 0UL)
+
+#elif defined(__wasm__)
+
+	// User code is AArch64 on kwemu, saved as on arm64.
+	struct arm_saved_state *state = get_user_regs(thread);
+	if (!state) {
+		error = EINVAL;
+		goto out;
+	}
+
+	user_64 = true;
+	pc = get_saved_state_pc(state);
+	fp = fp != 0 ? fp : get_saved_state_fp(state);
 #define INVALID_USER_FP(FP) (((FP) & 0x3UL) != 0UL)
 
 #else // defined(__arm64__) || defined(__x86_64__)

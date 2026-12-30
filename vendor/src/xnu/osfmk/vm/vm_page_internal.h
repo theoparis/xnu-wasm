@@ -1030,6 +1030,9 @@ extern boolean_t        vm_page_is_relocatable(
 	vm_page_t            m,
 	vm_relocate_reason_t reloc_reason);
 
+#if __wasm__
+extern vm_page_t        vm_page_claim_identity(ppnum_t pnum, vm_page_t spare);
+#endif
 extern kern_return_t    vm_page_relocate(
 	vm_page_t            m1,
 	int *                compressed_pages,

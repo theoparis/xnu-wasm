@@ -52,6 +52,8 @@ typedef struct static_if_key {
 #include "arm/static_if.h"
 #elif defined (__arm64__)
 #include "arm64/static_if.h"
+#elif defined (__wasm__)
+#include "wasm/static_if.h"
 #else
 #error architecture not supported
 #endif
@@ -123,6 +125,7 @@ __BEGIN_DECLS
  * static if domains that will toggle enablement based
  * on boot-args or various configurations.
  */
+#ifndef STATIC_IF_DYNAMIC
 #define static_if(n)  ({                                        \
 	__label__ __l;                                          \
 	int __result = !__static_if_key_init_value(n);          \
@@ -157,6 +160,7 @@ __l:                                                            \
 __l:                                                            \
 	__result;                                               \
 }))
+#endif /* !STATIC_IF_DYNAMIC */
 
 
 /*!
@@ -209,7 +213,7 @@ __l:                                                            \
  * Code running during this call must be marked with __static_if_init_func.
  */
 #define STATIC_IF_INIT(func) \
-	__PLACE_IN_SECTION(STATIC_IF_SEGMENT "," STATIC_IFINIT_SECTION) \
+	__PLACE_IN_SECTION(__XNU_SEGSECT(STATIC_IF_SEGMENT, STATIC_IFINIT_SECTION)) \
 	static __attribute__((no_sanitize("address"))) static_if_initializer __static_if__ ## func = func
 
 /*!
@@ -245,7 +249,7 @@ extern uint64_t static_if_boot_arg_uint64(
 #endif
 #define STATIC_IF_SECTION       "__static_if"
 #define STATIC_IFINIT_SECTION   "__static_ifinit"
-#define STATIC_IF_SEGSECT       STATIC_IF_SEGMENT "," STATIC_IF_SECTION
+#define STATIC_IF_SEGSECT       __XNU_SEGSECT(STATIC_IF_SEGMENT, STATIC_IF_SECTION)
 
 typedef void (*static_if_initializer)(const char *boot_args);
 

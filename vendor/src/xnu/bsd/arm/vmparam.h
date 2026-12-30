@@ -5,7 +5,7 @@
 #ifndef _BSD_ARM_VMPARAM_H_
 #define _BSD_ARM_VMPARAM_H_ 1
 
-#if defined (__arm__) || defined (__arm64__)
+#if defined (__arm__) || (defined(__arm64__) || defined(__wasm__))
 
 #include <sys/resource.h>
 

@@ -77,7 +77,7 @@ last resort, and is only used if the current cluster's buffer space fills.
 
 Each CPU will report information about its buffers in its
 `stackshot_latency_cpu` struct. This includes the total amount of buffer space
-used and the amount of buffer space allocated from other clusters. 
+used and the amount of buffer space allocated from other clusters.
 
 ### Linked-List kcdata
 

@@ -165,8 +165,9 @@ mythread_state_flavor_t thread_flavor_array[] = {
 	{x86_EXCEPTION_STATE, x86_EXCEPTION_STATE_COUNT},
 };
 int mynum_flavors = 3;
-#elif defined (__arm64__)
+#elif defined (__arm64__) || defined (__wasm__)
 mythread_state_flavor_t thread_flavor_array[] = {
+
 	{ARM_THREAD_STATE64, ARM_THREAD_STATE64_COUNT},
 	/* ARM64_TODO: VFP */
 	{ARM_EXCEPTION_STATE64, ARM_EXCEPTION_STATE64_COUNT}

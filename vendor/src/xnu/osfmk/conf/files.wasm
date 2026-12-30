@@ -1,0 +1,25 @@
+OPTIONS/config_ecc_logging	optional config_ecc_logging
+OPTIONS/fb			optional fb
+OPTIONS/debug			optional debug
+OPTIONS/hi_res_clock	optional hi_res_clock
+
+osfmk/wasm/start.S		standard
+osfmk/wasm/wasi.c		standard
+osfmk/wasm/rtclock.c		standard
+osfmk/wasm/wasm_timer.c		standard
+osfmk/wasm/locks_wasm.c		standard
+osfmk/wasm/machdep.c		standard
+osfmk/wasm/context.c		standard
+osfmk/vm/vm_apple_protect.c	standard
+osfmk/wasm/pmap.c		standard
+osfmk/wasm/wasm_init.c		standard
+osfmk/wasm/status.c		standard
+osfmk/wasm/bsd_wasm.c		standard
+osfmk/wasm/copyio.c		standard
+osfmk/wasm/string.c		standard
+osfmk/arm/counter.c		standard
+osfmk/wasm/trap.c		standard
+osfmk/wasm/commpage.c		standard
+osfmk/wasm/stubs.c		standard
+osfmk/wasm/machine_misc.c	standard
+osfmk/corecrypto/ccwasm_provider.c	standard

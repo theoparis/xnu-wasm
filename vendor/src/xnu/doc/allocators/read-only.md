@@ -5,7 +5,7 @@ Allocating read-only data in xnu.
 ## Introduction
 
 The Read-Only Allocator is an extension of the zone allocator that facilitates
-"read-only" allocations.  Data allocated from a read-only zone can only be
+"read-only" allocations. Data allocated from a read-only zone can only be
 modified programmatically through the `zalloc_ro_mut` function.
 
 Read-only zones are intended for very specific use cases where the data being
@@ -19,14 +19,14 @@ sensitive data from being targeted by memory corruption vulnerabilities.
 While, historically, the modus operandi for an advanced attacker is to seize
 control of kernel execution, advances in control flow integrity defenses, such
 as PAC, means that today's attacker favors data-only attacks to achieve
-compromise.  Typically this involves using a controlled write primitive to
+compromise. Typically this involves using a controlled write primitive to
 target data structures in the kernel's memory that effectively disables or
 bypasses obstacles standing in the way of the desired data.
 
 By necessity, we store lots of data on the heap that informs the various
-security mechanisms on our platforms.  The heap traditionally dispenses
+security mechanisms on our platforms. The heap traditionally dispenses
 directly mutable allocations because this fits what we need the memory for:
-frequent, fast and easy read/write access to memory.  Unfortunately, these are
+frequent, fast and easy read/write access to memory. Unfortunately, these are
 also the requirements for an attacker looking to exploit a controllable write
 into kernel memory.
 
@@ -36,17 +36,16 @@ allocations.
 
 This is where the Read-Only Allocator provides its defense: we observe that
 the majority of security-sensitive data that we allocate on the heap tends to
-be written into memory once and seldom changed thereafter.  We can therefore
+be written into memory once and seldom changed thereafter. We can therefore
 trade some of this ease of access in exchange for stronger guarantees on the
 integrity of the data.
 
 Data under the control of the Read-Only Allocator can be read from just as
 cheaply and easily as other data, but writing to it must be done through the
-relatively expensive `zalloc_ro_mut` function.  By insisting that data be
+relatively expensive `zalloc_ro_mut` function. By insisting that data be
 written programmatically (i.e. through calling a function), we raise the cost
 of targeting that data towards the cost of seizing control of kernel
 execution.
-
 
 ## Data Structure Strategies
 
@@ -62,7 +61,7 @@ followed:
 
 On Point 1: data structures are typically stored through chains of pointers --
 e.g. a thread points to its task, which points to its proc, which points to
-its credential.  The principle here is to ensure the integrity of the entire
+its credential. The principle here is to ensure the integrity of the entire
 chain from source pointer (e.g. thread) to destination data (e.g. credential).
 
 On Point 2: by storing a back reference on the read-only side of 1:1
@@ -74,14 +73,13 @@ itself.
 ## Should I Use the Read-Only Allocator?
 
 The Read-Only Allocator is intended to protect data from very specific
-threats.  This means that for most data, it simply doesn't make sense to use
-it.  Its use is primarily geared toward allocations supporting security
+threats. This means that for most data, it simply doesn't make sense to use
+it. Its use is primarily geared toward allocations supporting security
 boundaries such as labels, sandboxing, audit tokens, etc.
-
 
 ## API
 
-Read-only zones cannot be created after lockdown.  To create a new read-only
+Read-only zones cannot be created after lockdown. To create a new read-only
 zone, a new identifier must be added to the `zone_reserved_id_t` enumeration
 and it must be created by passing `ZC_READONLY` through either `ZONE_INIT` or
 `zone_create_ext`.
@@ -95,7 +93,7 @@ Once a read-only zone is created, the API for using it is small and simple.
 The key functions are:
 
 - `zalloc_ro`: Allocate an element from a read-only zone.
-- `zfree_ro`: Free an element back to a read-only zone.  Note that this is a
+- `zfree_ro`: Free an element back to a read-only zone. Note that this is a
   macro that automatically zeroes the pointer after freeing.
 - `zone_require_ro`: Verify that an element belongs to a given read-only zone
   and panic if it doesn't.

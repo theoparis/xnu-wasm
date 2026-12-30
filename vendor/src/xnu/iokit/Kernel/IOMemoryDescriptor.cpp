@@ -4383,6 +4383,13 @@ extern vm_offset_t              static_memory_end;
 
 #define io_kernel_static_end    static_memory_end
 
+#elif defined(__wasm__)
+
+/* The kernel image is linear memory below the heap. */
+extern vm_offset_t              static_memory_end;
+#define io_kernel_static_start  ((vm_offset_t)0)
+#define io_kernel_static_end    static_memory_end
+
 #else
 #error io_kernel_static_end is undefined for this architecture
 #endif

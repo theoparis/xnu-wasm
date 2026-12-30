@@ -7,84 +7,129 @@
 //! streamed from the remote IPSW with `ipsw extract --remote --files --ranged`
 //! (HTTP Range requests, never downloading the whole IPSW).
 
-import fs from 'node:fs';
-import path from 'node:path';
-import { spawnSync } from 'node:child_process';
-import { fileURLToPath } from 'node:url';
+import fs from "node:fs";
+import path from "node:path";
+import { spawnSync } from "node:child_process";
+import { fileURLToPath } from "node:url";
 
-const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
+const root = path.resolve(
+  path.dirname(fileURLToPath(import.meta.url)),
+  "../..",
+);
 const port = Number(process.env.PORT || 8087);
-const ipswUrl = process.env.IPSW_URL || '';
-const device = process.env.IPSW_DEVICE || 'iPhone18,1';
-const ipswBin = path.resolve(root, process.env.IPSW_BIN || '../ipsw/ipsw-cli');
-const rootfs = path.resolve(root, process.env.ROOTFS_DIR || 'vendor/rootfs/24C101__iPhone18,1');
+const ipswUrl = process.env.IPSW_URL || "";
+const device = process.env.IPSW_DEVICE || "iPhone18,1";
+const ipswBin = path.resolve(root, process.env.IPSW_BIN || "../ipsw/ipsw-cli");
+const rootfs = path.resolve(
+  root,
+  process.env.ROOTFS_DIR || "vendor/rootfs/24C101__iPhone18,1",
+);
 
-const escapes = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+const escapes = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
 function localForGuest(guestPath) {
-    const rel = guestPath.replace(/^\/+/, '');
-    const local = path.resolve(rootfs, rel);
-    if (!local.startsWith(rootfs + path.sep) && local !== rootfs) return null;
-    return local;
+  const rel = guestPath.replace(/^\/+/, "");
+  const local = path.resolve(rootfs, rel);
+  if (!local.startsWith(rootfs + path.sep) && local !== rootfs) return null;
+  return local;
 }
 
 function streamFromIpsw(guestPath, local) {
-    if (!ipswUrl) return false;
-    const rel = guestPath.replace(/^\/+/, '');
-    const pattern = `^/${escapes(rel)}$`;
-    const r = spawnSync(ipswBin, [
-        'extract', '--remote', '--files', '--ranged',
-        '--device', device, '--pattern', pattern,
-        '-o', path.dirname(rootfs), ipswUrl,
-    ], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
-    if (r.status !== 0) {
-        console.error(`ipsw ranged fetch failed for ${guestPath}: ${r.stderr}`);
-        return false;
-    }
-    return fs.existsSync(local);
+  if (!ipswUrl) return false;
+  const rel = guestPath.replace(/^\/+/, "");
+  const pattern = `^/${escapes(rel)}$`;
+  const r = spawnSync(
+    ipswBin,
+    [
+      "extract",
+      "--remote",
+      "--files",
+      "--ranged",
+      "--device",
+      device,
+      "--pattern",
+      pattern,
+      "-o",
+      path.dirname(rootfs),
+      ipswUrl,
+    ],
+    { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] },
+  );
+  if (r.status !== 0) {
+    console.error(`ipsw ranged fetch failed for ${guestPath}: ${r.stderr}`);
+    return false;
+  }
+  return fs.existsSync(local);
 }
 
 const mime = {
-    '.html': 'text/html; charset=utf-8',
-    '.js': 'text/javascript; charset=utf-8',
-    '.mjs': 'text/javascript; charset=utf-8',
-    '.css': 'text/css; charset=utf-8',
-    '.wasm': 'application/wasm',
+  ".html": "text/html; charset=utf-8",
+  ".js": "text/javascript; charset=utf-8",
+  ".mjs": "text/javascript; charset=utf-8",
+  ".css": "text/css; charset=utf-8",
+  ".wasm": "application/wasm",
 };
 
 Bun.serve({
-    port,
-    hostname: '0.0.0.0',
-    async fetch(req) {
-        const url = new URL(req.url);
-        if (url.pathname === '/ipsw-file') {
-            const guestPath = url.searchParams.get('path') || '';
-            const local = localForGuest(guestPath);
-            if (!local) return new Response('bad path', { status: 400 });
-            if (!fs.existsSync(local)) {
-                if (!streamFromIpsw(guestPath, local)) {
-                    return new Response('not found', { status: 404 });
-                }
-            }
-            return new Response(Bun.file(local));
+  port,
+  hostname: "0.0.0.0",
+  async fetch(req) {
+    const url = new URL(req.url);
+    if (url.pathname === "/ipsw-file") {
+      const guestPath = url.searchParams.get("path") || "";
+      const local = localForGuest(guestPath);
+      if (!local) return new Response("bad path", { status: 400 });
+      if (!fs.existsSync(local)) {
+        if (!streamFromIpsw(guestPath, local)) {
+          return new Response("not found", { status: 404 });
         }
-        if (url.pathname === '/xnu-wasm.wasm') {
-            return new Response(Bun.file(path.join(root, 'zig-out/bin/xnu-wasm.wasm')));
-        }
-        if (url.pathname === '/guest.macho') {
-            return new Response(Bun.file(path.join(root, process.env.GUEST_MACHO || 'vendor/build/zsh.macho')));
-        }
-        let p = url.pathname === '/' ? '/index.html' : url.pathname;
-        const file = path.resolve(root, 'host/web', '.' + p);
-        if (!file.startsWith(path.join(root, 'host/web'))) {
-            return new Response('not found', { status: 404 });
-        }
-        if (!fs.existsSync(file)) return new Response('not found', { status: 404 });
-        return new Response(Bun.file(file), {
-            headers: { 'content-type': mime[path.extname(file)] || 'application/octet-stream' },
-        });
-    },
+      }
+      return new Response(Bun.file(local));
+    }
+    if (url.pathname === "/xnu.wasm") {
+      return new Response(
+        Bun.file(path.join(root, process.env.KERNEL || "zig-out/bin/xnu.wasm")),
+        { headers: { "content-type": "application/wasm" } },
+      );
+    }
+    if (url.pathname === "/xnu_core.mjs") {
+      return new Response(
+        Bun.file(path.join(root, "host/xnu_core.mjs")),
+        { headers: { "content-type": "text/javascript; charset=utf-8" } },
+      );
+    }
+    if (url.pathname === "/initrd") {
+      const initrdFile = path.join(
+        root,
+        process.env.INITRD || "vendor/build/rootfs.cpio.zst",
+      );
+      if (!fs.existsSync(initrdFile)) {
+        return new Response("not found", { status: 404 });
+      }
+      return new Response(Bun.file(initrdFile));
+    }
+    if (url.pathname === "/guest.macho") {
+      return new Response(
+        Bun.file(
+          path.join(root, process.env.GUEST_MACHO || "vendor/build/zsh.macho"),
+        ),
+      );
+    }
+    let p = url.pathname === "/" ? "/index.html" : url.pathname;
+    const file = path.resolve(root, "host/web", "." + p);
+    if (!file.startsWith(path.join(root, "host/web"))) {
+      return new Response("not found", { status: 404 });
+    }
+    if (!fs.existsSync(file)) return new Response("not found", { status: 404 });
+    return new Response(Bun.file(file), {
+      headers: {
+        "content-type": mime[path.extname(file)] || "application/octet-stream",
+      },
+    });
+  },
 });
 
 console.log(`xnu-wasm browser demo: http://localhost:${port}/`);
-console.log(`IPSW streaming: ${ipswUrl ? ipswUrl : '(disabled; set IPSW_URL)'}`);
+console.log(
+  `IPSW streaming: ${ipswUrl ? ipswUrl : "(disabled; set IPSW_URL)"}`,
+);

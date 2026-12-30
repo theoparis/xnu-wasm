@@ -4,7 +4,7 @@
 #ifndef _ARM__LIMITS_H_
 #define _ARM__LIMITS_H_
 
-#if defined (__arm__) || defined (__arm64__)
+#if defined (__arm__) || (defined(__arm64__) || defined(__wasm__))
 
 #define __DARWIN_CLK_TCK                100     /* ticks per second */
 

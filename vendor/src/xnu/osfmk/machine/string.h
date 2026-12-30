@@ -39,53 +39,53 @@
 /*
  * Memory functions
  */
-extern int bcmp_impl(const void *, const void *, size_t) asm("_bcmp");
-extern int memcmp_impl(const void *, const void *, size_t) asm("_memcmp");
+extern int bcmp_impl(const void *, const void *, size_t) asm(__XNU_SYM_PREFIX "bcmp");
+extern int memcmp_impl(const void *, const void *, size_t) asm(__XNU_SYM_PREFIX "memcmp");
 
-extern unsigned long memcmp_zero_ptr_aligned_impl(const void *addr, size_t size) asm("_memcmp_zero_ptr_aligned");
+extern unsigned long memcmp_zero_ptr_aligned_impl(const void *addr, size_t size) asm(__XNU_SYM_PREFIX "memcmp_zero_ptr_aligned");
 
-extern void *bzero_impl(void *, const void *, size_t) asm("_bzero");
-extern void *memset_impl(void *, int c, size_t) asm("_memset");
+extern void *bzero_impl(void *, const void *, size_t) asm(__XNU_SYM_PREFIX "bzero");
+extern void *memset_impl(void *, int c, size_t) asm(__XNU_SYM_PREFIX "memset");
 
-extern void *memcpy_impl(void *, const void *, size_t) asm("_memcpy");
-extern void *memmove_impl(void *, const void *, size_t) asm("_memmove");
-extern void bcopy_impl(const void *, void *, size_t) asm("_bcopy");
+extern void *memcpy_impl(void *, const void *, size_t) asm(__XNU_SYM_PREFIX "memcpy");
+extern void *memmove_impl(void *, const void *, size_t) asm(__XNU_SYM_PREFIX "memmove");
+extern void bcopy_impl(const void *, void *, size_t) asm(__XNU_SYM_PREFIX "bcopy");
 
 /*
  * String functions
  */
-extern size_t strlen_impl(const char *) asm("_strlen");
-extern size_t strnlen_impl(const char *s, size_t) asm("_strnlen");
+extern size_t strlen_impl(const char *) asm(__XNU_SYM_PREFIX "strlen");
+extern size_t strnlen_impl(const char *s, size_t) asm(__XNU_SYM_PREFIX "strnlen");
 
-extern int strprefix_impl(const char *, const char *) asm("_strprefix");
+extern int strprefix_impl(const char *, const char *) asm(__XNU_SYM_PREFIX "strprefix");
 
-extern int strcmp_impl(const char *, const char *) asm("_strcmp");
-extern int strncmp_impl(const char *, const char *, size_t) asm("_strncmp");
-extern int strlcmp_impl(const char *, const char *, size_t) asm("_strlcmp");
-extern int strbufcmp_impl(const char *, size_t, const char *, size_t) asm("_strbufcmp");
-extern int strcasecmp_impl(const char *, const char *) asm("_strcasecmp");
-extern int strncasecmp_impl(const char *, const char *, size_t) asm("_strncasecmp");
-extern int strlcasecmp_impl(const char *, const char *, size_t) asm("_strlcasecmp");
-extern int strbufcasecmp_impl(const char *, size_t, const char *, size_t) asm("_strbufcasecmp");
+extern int strcmp_impl(const char *, const char *) asm(__XNU_SYM_PREFIX "strcmp");
+extern int strncmp_impl(const char *, const char *, size_t) asm(__XNU_SYM_PREFIX "strncmp");
+extern int strlcmp_impl(const char *, const char *, size_t) asm(__XNU_SYM_PREFIX "strlcmp");
+extern int strbufcmp_impl(const char *, size_t, const char *, size_t) asm(__XNU_SYM_PREFIX "strbufcmp");
+extern int strcasecmp_impl(const char *, const char *) asm(__XNU_SYM_PREFIX "strcasecmp");
+extern int strncasecmp_impl(const char *, const char *, size_t) asm(__XNU_SYM_PREFIX "strncasecmp");
+extern int strlcasecmp_impl(const char *, const char *, size_t) asm(__XNU_SYM_PREFIX "strlcasecmp");
+extern int strbufcasecmp_impl(const char *, size_t, const char *, size_t) asm(__XNU_SYM_PREFIX "strbufcasecmp");
 
-extern char *strchr_impl(const char *, int) asm("_strchr");
-extern char *strrchr_impl(const char *, int) asm("_strrchr");
-extern char *strnstr_impl(const char *s, const char *, size_t) asm("_strnstr");
+extern char *strchr_impl(const char *, int) asm(__XNU_SYM_PREFIX "strchr");
+extern char *strrchr_impl(const char *, int) asm(__XNU_SYM_PREFIX "strrchr");
+extern char *strnstr_impl(const char *s, const char *, size_t) asm(__XNU_SYM_PREFIX "strnstr");
 
-extern size_t strlcat_impl(char *, const char *, size_t) asm("_strlcat");
-extern const char *strbufcat_impl(char *, size_t, const char *, size_t) asm("_strbufcat");
-extern size_t strlcpy_impl(char *, const char *, size_t) asm("_strlcpy");
-extern const char *strbufcpy_impl(char *, size_t, const char *, size_t) asm("_strbufcpy");
+extern size_t strlcat_impl(char *, const char *, size_t) asm(__XNU_SYM_PREFIX "strlcat");
+extern const char *strbufcat_impl(char *, size_t, const char *, size_t) asm(__XNU_SYM_PREFIX "strbufcat");
+extern size_t strlcpy_impl(char *, const char *, size_t) asm(__XNU_SYM_PREFIX "strlcpy");
+extern const char *strbufcpy_impl(char *, size_t, const char *, size_t) asm(__XNU_SYM_PREFIX "strbufcpy");
 
 /*
  * Deprecated functions
  */
-extern char *strncpy_impl(char *, const char *, size_t) asm("_strncpy");
-extern char *strncat_impl(char *, const char *, size_t) asm("_strncat");
+extern char *strncpy_impl(char *, const char *, size_t) asm(__XNU_SYM_PREFIX "strncpy");
+extern char *strncat_impl(char *, const char *, size_t) asm(__XNU_SYM_PREFIX "strncat");
 
 #if CONFIG_VSPRINTF
-extern char *strcpy_impl(char *, const char *) asm("_strcpy");
-extern char *strcat_impl(char *, const char *) asm("_strcat");
+extern char *strcpy_impl(char *, const char *) asm(__XNU_SYM_PREFIX "strcpy");
+extern char *strcat_impl(char *, const char *) asm(__XNU_SYM_PREFIX "strcat");
 #endif
 
 #endif /* _MACHINE_STRING_H_ */

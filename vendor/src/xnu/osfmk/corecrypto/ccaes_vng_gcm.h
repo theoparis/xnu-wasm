@@ -66,17 +66,17 @@ int ccaes_vng_gcm_decrypt(ccgcm_ctx *key, size_t nbytes,
 int ccaes_vng_gcm_encrypt(ccgcm_ctx *key, size_t nbytes,
     const void *in, void *out);
 
-extern void gcm_init(void *Htable, void *H) __asm__("_gcm_init");
-extern void gcm_gmult(const void *X, const void *Htable, void *out) __asm__("_gcm_gmult");
-extern void gcm_ghash(void *X, void *Htable, const void *in, size_t len) __asm__("_gcm_ghash");
+extern void gcm_init(void *Htable, void *H) __asm__(__XNU_SYM_PREFIX "gcm_init");
+extern void gcm_gmult(const void *X, const void *Htable, void *out) __asm__(__XNU_SYM_PREFIX "gcm_gmult");
+extern void gcm_ghash(void *X, void *Htable, const void *in, size_t len) __asm__(__XNU_SYM_PREFIX "gcm_ghash");
 #ifdef  __x86_64__
-extern void gcmEncrypt_SupplementalSSE3(const void*, void*, void*, unsigned int, void*, void*) __asm__("_gcmEncrypt_SupplementalSSE3");
-extern void gcmDecrypt_SupplementalSSE3(const  void*, void*, void*, unsigned int, void*, void*) __asm__("_gcmDecrypt_SupplementalSSE3");
-extern void gcmEncrypt_avx1(const void*, void*, void*, unsigned int, void*, void*) __asm__("_gcmEncrypt_avx1");
-extern void gcmDecrypt_avx1(const void*, void*, void*, unsigned int, void*, void*) __asm__("_gcmDecrypt_avx1");
+extern void gcmEncrypt_SupplementalSSE3(const void*, void*, void*, unsigned int, void*, void*) __asm__(__XNU_SYM_PREFIX "gcmEncrypt_SupplementalSSE3");
+extern void gcmDecrypt_SupplementalSSE3(const  void*, void*, void*, unsigned int, void*, void*) __asm__(__XNU_SYM_PREFIX "gcmDecrypt_SupplementalSSE3");
+extern void gcmEncrypt_avx1(const void*, void*, void*, unsigned int, void*, void*) __asm__(__XNU_SYM_PREFIX "gcmEncrypt_avx1");
+extern void gcmDecrypt_avx1(const void*, void*, void*, unsigned int, void*, void*) __asm__(__XNU_SYM_PREFIX "gcmDecrypt_avx1");
 #else
-extern void gcmEncrypt(const void*, void*, void*, unsigned int, void*, void*) __asm__("_gcmEncrypt");
-extern void gcmDecrypt(const void*, void*, void*, unsigned int, void*, void*) __asm__("_gcmDecrypt");
+extern void gcmEncrypt(const void*, void*, void*, unsigned int, void*, void*) __asm__(__XNU_SYM_PREFIX "gcmEncrypt");
+extern void gcmDecrypt(const void*, void*, void*, unsigned int, void*, void*) __asm__(__XNU_SYM_PREFIX "gcmDecrypt");
 #endif
 
 /* Use this to statically initialize a ccmode_gcm object for encryption. */

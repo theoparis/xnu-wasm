@@ -33,14 +33,12 @@ When extending the startup sequence:
 2. document what services this phase provides, and how it uses ranks in this
    file.
 
-
 When hooking with a given subsystem, consult this documentation to use the
 proper rank for your callback.
 
 If a new rank needs to be used, update this documentation in the proper section.
 
----------------------------------------------------------------------------------
-
+---
 
 `STARTUP_SUB_TUNABLES`
 ----------------------
@@ -62,7 +60,6 @@ tables, ... Available hooks are:
   - CTRR configuration from DeviceTree
   - SMR initialization
 - Middle: globals that require complex initialization (e.g. SFI classes).
-
 
 `STARTUP_SUB_TIMEOUTS`
 ----------------------
@@ -102,7 +99,6 @@ initialized. Available hooks are:
 - Rank 4: `LCK_SPIN_DECLARE*`, `LCK_MTX_DECLARE*`,
   `LCK_RW_DECLARE`, `SIMPLE_LOCK_DECLARE*`.
 
-
 `STARTUP_SUB_KPRINTF`
 ---------------------
 
@@ -113,7 +109,6 @@ Initializes the kprintf subsystem.
 ### Rank usage
 
 - Rank 1: calls the module initializer (`PE_init_kprintf`).
-
 
 `STARTUP_SUB_PMAP_STEAL`
 ------------------------
@@ -165,7 +160,6 @@ Initializes the zone allocator.
 - `ZONE_DEFINE`, `ZONE_INIT`: automatically initialized permanent zones.
 - `ZONE_VIEW_DEFINE`, `KALLOC_HEAP_DEFINE`: zone and kalloc heap views.
 
-
 ### Rank usage
 
 - Rank 1: `zone_init`: setup the zone subsystem, this allows for the already
@@ -182,7 +176,7 @@ Initializes the zone allocator.
 
 - Rank 4: Handle `ZONE_DEFINE` and `ZONE_INIT`.
 
-- Middle:   zone and kalloc heaps (`ZONE_VIEW_DEFINE`, `KALLOC_HEAP_DEFINE`).
+- Middle: zone and kalloc heaps (`ZONE_VIEW_DEFINE`, `KALLOC_HEAP_DEFINE`).
 
 `STARTUP_SUB_KTRACE`
 --------------------
@@ -205,10 +199,9 @@ Initializes the percpu subsystem.
 ### Rank usage
 
 Rank 1: allocates the percpu memory, `percpu_foreach_base` and `percpu_foreach`
-        become usable.
+become usable.
 
 Rank 2: sets up static percpu counters.
-
 
 ### Rank usage
 
@@ -250,7 +243,6 @@ Initializes the `os_log` facilities.
 
 - Rank 1: Calls the module initializer (`oslog_init`).
 
-
 `STARTUP_SUB_MACH_IPC`
 ----------------------
 
@@ -263,7 +255,6 @@ Initializes the Mach IPC subsystem.
 - Rank 1: Initializes IPC submodule globals (ipc tables, voucher hashes, ...)
 - Rank last: Final IPC initialization.
 
-
 `STARTUP_SUB_THREAD_CALL`
 -------------------------
 
@@ -275,7 +266,6 @@ Initializes the Thread call subsystem (and dependent subsystems).
 
 - Rank 1: Initiailizes the thread call subsystem
 - Rank Middle: Initialize modules needing thread calls
-
 
 `STARTUP_SUB_SYSCTL`
 --------------------
@@ -291,7 +281,6 @@ Initializes the sysctl kernel subsystem
 - Middle: other manual early registrations.
 - Last: registrations of dummy nodes in the constant nodes to allow extension.
 
-
 `STARTUP_SUB_EARLY_BOOT`
 ------------------------
 
@@ -304,7 +293,6 @@ interrupts or preemption enabled may begin enforcement.
 
 - Rank 1: Initialize some BSD globals
 - Middle: Initialize some early BSD subsystems and tightbeam runtime
-
 
 `STARTUP_SUB_EXCLAVES`
 ------------------------
